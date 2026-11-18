@@ -328,8 +328,6 @@ async function run() {
     // 2. Concurrent refund and payout on completed order
     const race2 = await createContractorOrder(customerToken, contractorToken, 'TC-C05 Refund vs Payout');
     await payDeposit(customerToken, race2.paymentId);
-    // Complete the job
-    await request(`/orders/${race2.orderId}/remaining-received`, { method: 'POST', token: customerToken });
     for (const status of ['STARTED', 'IN_PROGRESS', 'COMPLETED']) {
       await request(`/orders/${race2.orderId}/progress`, {
         method: 'POST',

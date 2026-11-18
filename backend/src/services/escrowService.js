@@ -17,6 +17,7 @@ const {
   ESCROW_STATUS,
   CANCEL_CASE,
   LEDGER_TYPE,
+  REMAINING_SETTLED_KIND,
   snapshotContractorQuote,
   defaultEscrowRecord,
 } = require('../utils/contractor-finance');
@@ -88,23 +89,21 @@ async function freezeIfComplaint(orderId) {
   return next.escrow;
 }
 
-async function confirmRemaining(orderId, user) {
+async function acknowledgeDirectRemaining(orderId, customerId) {
   const order = await Order.findById(orderId);
   if (!order) throw new ApiError(404, 'Order not found');
-  const uid = String(user.id);
-  if (uid !== String(order.contractorId) && uid !== String(order.customerId) && user.role !== 'ADMIN') {
-    throw new ApiError(403, 'You cannot confirm this settlement');
+  if (String(order.customerId) !== String(customerId)) {
+    throw new ApiError(403, 'Only the customer can complete this order');
   }
   const payment = await Payment.findOne({ orderId: order._id, type: PAYMENT_TYPE.DEPOSIT });
-  if (!payment) throw new ApiError(409, 'This order has no deposit escrow');
-  const { finance, escrow } = financeOf(payment);
+  if (!payment) return { order, payment: null, skipped: true };
+  const { escrow } = financeOf(payment);
+  const uid = String(customerId);
   if (escrow.remainingSettled) {
-    return { order: order.toPublic(), payment: payment.toPublic(), mock: true, duplicated: true };
+    return { order, payment, escrow, duplicated: true };
   }
   const fromStatus = escrow.status;
-  escrow.remainingSettled = true;
-  escrow.remainingSettledAt = new Date().toISOString();
-  escrow.remainingSettledBy = uid;
+  const settledAt = new Date().toISOString();
   let next = escrow;
   if (
     escrow.status === ESCROW_STATUS.HELD
@@ -115,8 +114,9 @@ async function confirmRemaining(orderId, user) {
     if (pending.ok) next = pending.escrow;
   }
   next.remainingSettled = true;
-  next.remainingSettledAt = escrow.remainingSettledAt;
+  next.remainingSettledAt = settledAt;
   next.remainingSettledBy = uid;
+  next.remainingSettledKind = REMAINING_SETTLED_KIND.CUSTOMER_CONFIRMED;
   await applyChange(payment, fromStatus, next, {
     ledger: {
       type: LEDGER_TYPE.RELEASE_PENDING,
@@ -125,7 +125,7 @@ async function confirmRemaining(orderId, user) {
       note: 'Direct 85% remaining confirmed (off platform)',
     },
   });
-  return { order: order.toPublic(), payment: payment.toPublic(), mock: true };
+  return { order, payment, escrow: next };
 }
 
 async function maybeMarkReleasePending(orderId) {
@@ -143,6 +143,7 @@ async function maybeMarkReleasePending(orderId) {
   pending.escrow.remainingSettled = true;
   pending.escrow.remainingSettledAt = escrow.remainingSettledAt;
   pending.escrow.remainingSettledBy = escrow.remainingSettledBy;
+  pending.escrow.remainingSettledKind = escrow.remainingSettledKind;
   await applyChange(payment, escrow.status, pending.escrow, {
     ledger: {
       type: LEDGER_TYPE.RELEASE_PENDING,
@@ -191,6 +192,7 @@ async function settle(orderId, user) {
       pending.escrow.remainingSettled = current.remainingSettled;
       pending.escrow.remainingSettledAt = current.remainingSettledAt;
       pending.escrow.remainingSettledBy = current.remainingSettledBy;
+      pending.escrow.remainingSettledKind = current.remainingSettledKind;
       await applyChange(live, current.status, pending.escrow, {
         ledger: {
           type: LEDGER_TYPE.RELEASE_PENDING,
@@ -358,7 +360,7 @@ module.exports = {
   ensureEscrowRow,
   markDepositHeld,
   freezeIfComplaint,
-  confirmRemaining,
+  acknowledgeDirectRemaining,
   maybeMarkReleasePending,
   settle,
   refundDeposit,

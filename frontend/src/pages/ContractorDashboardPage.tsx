@@ -20,6 +20,7 @@ import { Card } from '@/components/ui/Card';
 import { ContractorOrderTrendChart } from '@/features/analytics/components/ContractorOrderTrendChart';
 import { ContractorRevenueChart } from '@/features/analytics/components/ContractorRevenueChart';
 import { useContractorDashboardStats } from '@/features/analytics/hooks/useContractorDashboardStats';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { ActivationPanel } from '@/components/partner/ActivationPanel';
 import { useContractorWorkspace } from '@/hooks/useContractorWorkspace';
 import { vnd } from '@/lib/partner-api';
@@ -144,6 +145,9 @@ export function ContractorDashboardPage() {
                         <Badge tone="mist">{labeled(t, 'status', row.status)}</Badge>
                       </div>
                       <p className="mt-1 line-clamp-1 text-xs text-ink-400">{row.address || t('orders.siteFallback')}</p>
+                      <div className="mt-2">
+                        <PreferredRepairTimeBadge item={row} />
+                      </div>
                     </li>
                   ))}
                 </ul>

@@ -305,6 +305,8 @@ async function acceptCompletedJob(id, customerId) {
     throw new ApiError(403, 'Only the customer can complete this order');
   }
   if (order.status === ORDER_STATUS.CUSTOMER_ACCEPTED) {
+    await escrowService.acknowledgeDirectRemaining(order._id, customerId);
+    await escrowService.maybeMarkReleasePending(order._id);
     return { order: order.toPublic(), notification: null, duplicated: true };
   }
   if (order.status !== ORDER_STATUS.COMPLETED) {
@@ -317,6 +319,7 @@ async function acceptCompletedJob(id, customerId) {
     await order.save(tx);
     await RepairRequest.findByIdAndUpdate(order.requestId, { status: REQUEST_STATUS.COMPLETED }, tx);
   });
+  await escrowService.acknowledgeDirectRemaining(order._id, customerId);
   await escrowService.maybeMarkReleasePending(order._id);
 
   const notification = await notify({

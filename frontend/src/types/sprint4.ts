@@ -31,6 +31,8 @@ export interface RepairRequest {
   catalogServiceId?: string;
   title: string;
   description: string;
+  preferredTimeUnit?: 'HOUR' | 'DAY' | null;
+  preferredTimeValue?: number | null;
   images: string[];
   videos: string[];
   address: string;

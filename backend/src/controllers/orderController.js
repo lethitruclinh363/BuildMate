@@ -27,12 +27,6 @@ const cancel = asyncHandler(async (req, res) => {
   return success(res, data, 'Order cancelled');
 });
 
-const confirmRemaining = asyncHandler(async (req, res) => {
-  const escrowService = require('../services/escrowService');
-  const data = await escrowService.confirmRemaining(req.params.id, req.user);
-  return success(res, data, 'Direct remaining payment recorded');
-});
-
 const settleEscrow = asyncHandler(async (req, res) => {
   const escrowService = require('../services/escrowService');
   const data = await escrowService.settle(req.params.id, req.user);
@@ -57,7 +51,6 @@ module.exports = {
   getOne,
   complete,
   cancel,
-  confirmRemaining,
   settleEscrow,
   adminRefundEscrow,
 };

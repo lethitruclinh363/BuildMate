@@ -14,6 +14,7 @@ import { TypingDots } from '@/features/chat/components/TypingDots';
 import { MaterialChatCard } from '@/features/chat/components/MaterialChatCard';
 import { MaterialListPicker } from '@/features/chat/components/MaterialListPicker';
 import { chatApi } from '@/features/chat/services/sprint4.api';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { QuotationCard } from '@/features/quotation/components/QuotationCard';
 import { mrlChatPreview, parseMrlChat } from '@/lib/mrl-chat';
 import { materialRequirementApi, type MaterialRequirementList } from '@/lib/material-requirement-api';
@@ -392,6 +393,9 @@ export function ChatPage() {
                   className="mt-2 h-40 w-full rounded-xl object-cover"
                 />
                 <p className="mt-2 text-sm text-ink-600">{room.request.description}</p>
+                <div className="mt-2 flex justify-center">
+                  <PreferredRepairTimeBadge item={room.request} />
+                </div>
               </div>
             ) : null}
             {isCustomer && isStoreRoom && mrl?.status === 'DRAFT' && mrlQuery ? (

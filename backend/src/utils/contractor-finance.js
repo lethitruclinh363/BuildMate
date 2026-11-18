@@ -31,6 +31,10 @@ const CANCEL_CASE = Object.freeze({
   DISPUTE: 'DISPUTE',
 });
 
+const REMAINING_SETTLED_KIND = Object.freeze({
+  CUSTOMER_CONFIRMED: 'CUSTOMER_CONFIRMED',
+});
+
 const LEDGER_TYPE = Object.freeze({
   HOLD: 'HOLD',
   FREEZE: 'FREEZE',
@@ -105,6 +109,7 @@ function defaultEscrowRecord(snapshot) {
     remainingSettled: false,
     remainingSettledAt: null,
     remainingSettledBy: null,
+    remainingSettledKind: null,
     proposedRefundAmount: null,
     cancelCase: null,
     cancelReason: null,
@@ -337,6 +342,7 @@ module.exports = {
   PAYOUT_STATUS,
   CANCEL_CASE,
   LEDGER_TYPE,
+  REMAINING_SETTLED_KIND,
   ALLOWED_TRANSITIONS,
   roundVnd,
   availableBalance,

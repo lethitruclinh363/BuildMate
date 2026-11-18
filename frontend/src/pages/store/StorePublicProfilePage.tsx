@@ -550,7 +550,6 @@ export function StorePublicProfilePage() {
           </Block>
 
           <Block
-<<<<<<< HEAD
             id="working-hours"
             title={t('storePublic.hoursTitle')}
             hint={t('storePublic.hoursHint')}
@@ -567,8 +566,6 @@ export function StorePublicProfilePage() {
           </Block>
 
           <Block
-=======
->>>>>>> main
             title={t('storePublic.areasTitle')}
             hint={t('storePublic.areasHint')}
             className="h-full"

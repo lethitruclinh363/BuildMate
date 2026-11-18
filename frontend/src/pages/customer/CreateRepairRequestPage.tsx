@@ -7,8 +7,9 @@ import { PageHeader } from '@/components/dashboard/PageHeader';
 import { BackButton } from '@/components/navigation/BackButton';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Button } from '@/components/ui/Button';
-import { Bookmark, Check, Wrench } from 'lucide-react';
+import { Bookmark, Check, Clock, Wrench } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { LocationPicker } from '@/features/map/components/LocationPicker';
 import type { MapOrigin } from '@/features/map/hooks/useCurrentLocation';
 import { loadSavedPlace, persistedLocationSource, placeFromRecord, saveSavedPlace } from '@/features/map/lib/location';
@@ -19,6 +20,11 @@ import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-ser
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/locales';
 import { CAN_THO } from '@/types/marketplace';
+import {
+  formatPreferredRepairTimePreview,
+  preferredTimeValuesFor,
+  type PreferredTimeUnit,
+} from '@/features/repair/preferredRepairTime';
 
 type CatalogChoice = { name: string; category: string; catalogKey?: string; serviceId?: string };
 
@@ -57,6 +63,8 @@ export function CreateRepairRequestPage() {
   const [origin, setOrigin] = useState<MapOrigin>(CAN_THO);
   const [chosen, setChosen] = useState(false);
   const [address, setAddress] = useState('');
+  const [preferredTimeUnit, setPreferredTimeUnit] = useState<PreferredTimeUnit | ''>('');
+  const [preferredTimeValue, setPreferredTimeValue] = useState<number | ''>('');
 
   const schema = useMemo(
     () =>
@@ -186,6 +194,14 @@ export function CreateRepairRequestPage() {
     form.append('serviceName', picked?.name || '');
     form.append('title', values.title);
     form.append('description', values.description);
+    if (preferredTimeUnit && preferredTimeValue === '') {
+      setServerError(t('request.preferredTimeDurationRequired'));
+      return;
+    }
+    if (preferredTimeUnit && preferredTimeValue !== '') {
+      form.append('preferredTimeUnit', preferredTimeUnit);
+      form.append('preferredTimeValue', String(preferredTimeValue));
+    }
     form.append('address', site.address);
     form.append('lat', String(site.lat));
     form.append('lng', String(site.lng));
@@ -289,6 +305,65 @@ export function CreateRepairRequestPage() {
           />
           {errors.description ? <span className="text-xs text-red-600">{errors.description.message}</span> : null}
         </label>
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-ink-800">{t('request.preferredTimeTitle')}</p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'HOUR' as const, label: t('request.preferredTimeHour') },
+                { id: 'DAY' as const, label: t('request.preferredTimeDay') },
+                { id: '' as const, label: t('request.preferredTimeNone') },
+              ]
+            ).map((item) => {
+              const selected = item.id === preferredTimeUnit;
+              return (
+                <button
+                  key={item.id || 'none'}
+                  type="button"
+                  onClick={() => {
+                    setPreferredTimeUnit(item.id);
+                    setPreferredTimeValue('');
+                  }}
+                  className={cn(
+                    'rounded-full px-3.5 py-1.5 text-sm font-medium transition',
+                    selected
+                      ? 'bg-navy-800 text-white'
+                      : 'border border-navy-800/10 bg-white text-ink-700 hover:border-navy-800/30'
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          {preferredTimeUnit ? (
+            <Select
+              id="preferredTimeValue"
+              label={t('request.preferredTimeDuration')}
+              value={preferredTimeValue === '' ? '' : String(preferredTimeValue)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setPreferredTimeValue(next === '' ? '' : Number(next));
+              }}
+            >
+              <option value="">{t('request.preferredTimePick')}</option>
+              {preferredTimeValuesFor(preferredTimeUnit).map((value) => (
+                <option key={`${preferredTimeUnit}-${value}`} value={value}>
+                  {preferredTimeUnit === 'HOUR'
+                    ? t('request.preferredTimeHourOption', { n: value })
+                    : t('request.preferredTimeDayOption', { n: value })}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+          {preferredTimeUnit && preferredTimeValue !== '' ? (
+            <p className="flex items-center gap-2 text-sm font-medium text-navy-800">
+              <Clock className="h-4 w-4 text-copper-600" aria-hidden />
+              {formatPreferredRepairTimePreview(preferredTimeUnit, preferredTimeValue, t)}
+            </p>
+          ) : null}
+          <p className="text-xs leading-5 text-ink-500">{t('request.preferredTimeHint')}</p>
+        </div>
         <div className="space-y-3">
           <p className="text-sm font-semibold text-ink-800">{t('request.fieldAddress')}</p>
           {saved ? (

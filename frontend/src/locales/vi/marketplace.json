@@ -243,7 +243,22 @@
     "confirmCancel": "Xác nhận hủy",
     "cancelBack": "Quay lại",
     "titleMin": "Nhập tiêu đề ngắn",
-    "descMin": "Mô tả vấn đề cần sửa"
+    "descMin": "Mô tả vấn đề cần sửa",
+    "preferredTimeTitle": "Thời gian sửa chữa mong muốn",
+    "preferredTimeHour": "Giờ",
+    "preferredTimeDay": "Ngày",
+    "preferredTimeNone": "Chưa có yêu cầu cụ thể",
+    "preferredTimeDuration": "Khoảng thời gian",
+    "preferredTimePick": "Chọn thời gian",
+    "preferredTimeHourOption": "{n} giờ",
+    "preferredTimeDayOption": "{n} ngày",
+    "preferredTimePreviewHour": "Thời gian mong muốn: Trong vòng {n} giờ",
+    "preferredTimePreviewDay": "Thời gian mong muốn: Trong vòng {n} ngày",
+    "preferredTimeWithinHour": "Trong vòng {n} giờ",
+    "preferredTimeWithinDay": "Trong vòng {n} ngày",
+    "preferredTimeHint": "Thời gian được tính từ lúc bạn gửi yêu cầu. Đây là khoảng thời gian mong muốn để đội thợ đến khảo sát hoặc bắt đầu xử lý, không phải cam kết hoàn thành sửa chữa.",
+    "preferredTimeUnset": "Khách hàng chưa thiết lập thời gian mong muốn",
+    "preferredTimeDurationRequired": "Hãy chọn khoảng thời gian mong muốn, hoặc chọn Chưa có yêu cầu cụ thể."
   },
   "materialRequest": {
     "cta": "Yêu cầu vật tư",

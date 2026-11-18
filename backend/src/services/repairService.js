@@ -158,6 +158,8 @@ async function createRequest(customerId, payload) {
       catalogServiceId,
       title: payload.title,
       description: payload.description,
+      preferredTimeUnit: payload.preferredTimeUnit || null,
+      preferredTimeValue: payload.preferredTimeValue ?? null,
       images: payload.images || [],
       videos: payload.videos || [],
       address: site.address,

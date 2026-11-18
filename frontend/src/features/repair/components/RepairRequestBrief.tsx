@@ -1,6 +1,7 @@
 import { SiteLocationCard } from '@/features/map/components/SiteLocationCard';
 import { placeFromRecord, type PlacePin } from '@/features/map/lib/location';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
+import { PreferredRepairTimeSection } from '@/features/repair/components/PreferredRepairTime';
 import { mediaUrl } from '@/lib/partner-api';
 import { labeled, useI18n } from '@/locales';
 import type { RepairRequest } from '@/types/sprint4';
@@ -57,6 +58,9 @@ export function RepairRequestBrief({
         <div className="sm:col-span-2">
           <dt className="text-xs uppercase tracking-[0.14em] text-ink-400">{t('request.fieldDesc')}</dt>
           <dd className="mt-1 whitespace-pre-wrap leading-6 text-ink-700">{item.description}</dd>
+        </div>
+        <div className="sm:col-span-2">
+          <PreferredRepairTimeSection item={item} />
         </div>
         {item.customer ? (
           <div>

@@ -16,6 +16,8 @@ export interface DashboardRequestRow {
   address: string;
   category?: string;
   createdAt: string;
+  preferredTimeUnit?: 'HOUR' | 'DAY' | null;
+  preferredTimeValue?: number | null;
 }
 
 export interface DashboardOrderRow {

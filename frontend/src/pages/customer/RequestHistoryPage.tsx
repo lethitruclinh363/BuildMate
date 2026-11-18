@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { itemListClass, ListRow } from '@/components/ui/surfaces';
 import { repairApi } from '@/features/chat/services/sprint4.api';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { getApiErrorMessage } from '@/lib/api';
 import { mediaUrl } from '@/lib/partner-api';
 import { useReturnState } from '@/lib/navigation';
@@ -111,6 +112,9 @@ export function RequestHistoryPage() {
                     {item.contractor?.name} · {labeled(t, 'category', item.category)}
                   </p>
                   <p className="mt-2 max-w-2xl text-sm text-ink-600">{item.description}</p>
+                  <div className="mt-2">
+                    <PreferredRepairTimeBadge item={item} />
+                  </div>
                 </div>
                 {item.images?.[0] ? (
                   <img src={mediaUrl(item.images[0])} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-20 w-20 rounded-2xl object-cover" />

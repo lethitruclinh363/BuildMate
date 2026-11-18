@@ -262,8 +262,7 @@ async function main() {
   const complete2 = await request(`/orders/${orderId}/complete`, { method: 'POST', token: customer.token });
   record('RACE-04', 'race', 'second acceptance not 500', complete2.status < 500, complete2.status < 500);
 
-  const remaining = await request(`/orders/${orderId}/remaining-received`, { method: 'POST', token: customer.token });
-  record('REP-10', 'repair', 'confirm 85%', remaining.ok, remaining.ok);
+  record('REP-10', 'repair', 'complete also confirms remaining 85%', complete.ok, complete.ok);
 
   const settleEarly = await request(`/orders/${orderId}/settle-escrow`, { method: 'POST', token: admin.token });
   record('ESC-03', 'escrow', 'admin settle after accept+85%', settleEarly.ok, settleEarly.ok, { body: settleEarly.text });

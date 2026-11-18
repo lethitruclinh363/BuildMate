@@ -61,16 +61,6 @@ export function CustomerOrderDetailPage() {
             {order.status === 'DEPOSIT_PAID' || order.status === 'STARTED' || order.status === 'IN_PROGRESS' || order.status === 'COMPLETED' || order.status === 'CUSTOMER_ACCEPTED' ? (
               <p className="text-sm text-ink-500">{t('pay.escrowHeld')}</p>
             ) : null}
-            {order.status === 'COMPLETED' || order.status === 'CUSTOMER_ACCEPTED' ? (
-              <Button
-                className="w-full"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void run(() => orderApi.confirmRemaining(order.id), t('materialOrder.remainingConfirmed'))}
-              >
-                {t('materialOrder.confirmRemaining')}
-              </Button>
-            ) : null}
             {order.status === 'CUSTOMER_ACCEPTED' ? (
               <Button asChild variant="copper" className="w-full">
                 <Link to={`/customer/orders/${order.id}/review`} state={back}>{t('review.write')}</Link>
@@ -97,9 +87,7 @@ export function CustomerOrderDetailPage() {
       <ConfirmModal
         open={confirm === 'complete'}
         title={t('orders.complete.title')}
-        description={
-          order.paymentStatus === 'PAID' ? t('orders.complete.body') : `${t('orders.complete.body')} ${t('orders.complete.unpaidHint')}`
-        }
+        description={`${t('orders.complete.body')} ${t('orders.complete.remainingAck')}`}
         busy={busy}
         onOpenChange={(open) => !open && setConfirm(null)}
         onConfirm={() => void run(() => orderApi.complete(order.id), t('orders.complete.done'), `orders.complete.done:${order.id}`)}

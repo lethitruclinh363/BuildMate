@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { itemListClass, ListRow } from '@/components/ui/surfaces';
 import { repairApi } from '@/features/chat/services/sprint4.api';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { getApiErrorMessage } from '@/lib/api';
 import { mediaUrl } from '@/lib/partner-api';
 import { useReturnState } from '@/lib/navigation';
@@ -101,6 +102,9 @@ export function ContractorRequestsPage() {
                       <p className="text-sm text-ink-400">
                         {item.customer?.name} · {item.address || t('contractorRequests.siteFallback')}
                       </p>
+                      <div className="mt-2">
+                        <PreferredRepairTimeBadge item={item} />
+                      </div>
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-600">{item.description}</p>
                     </div>
                   </div>

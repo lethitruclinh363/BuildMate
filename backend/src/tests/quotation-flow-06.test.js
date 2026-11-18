@@ -271,12 +271,14 @@ describe('Flow 06 mock payment, escrow and cancel policy', () => {
     assert.match(settle, /ALREADY_RELEASED|canReleaseEscrow/);
   });
 
-  it('restricts settle to admin and remaining confirmation to the order parties', () => {
+  it('restricts settle to admin and folds remaining 85% confirmation into customer complete', () => {
     const orders = readBe('routes/orderRoutes.js');
     const admin = readBe('routes/adminRoutes.js');
+    const service = readBe('services/orderService.js');
     assert.match(orders, /allowRole\('ADMIN'\).*settleEscrow|settle-escrow[\s\S]*allowRole\('ADMIN'\)/);
     assert.match(admin, /escrow\/settle/);
-    assert.match(orders, /remaining-received/);
+    assert.doesNotMatch(orders, /remaining-received/);
+    assert.match(service, /acknowledgeDirectRemaining/);
     assert.equal(PAYMENT_STATUS.UNPAID, 'UNPAID');
     assert.equal(PAYMENT_TYPE.DEPOSIT, 'DEPOSIT');
     assert.equal(REQUEST_STATUS.ACCEPTED, 'ACCEPTED');

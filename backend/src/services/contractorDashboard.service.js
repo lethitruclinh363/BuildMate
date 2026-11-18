@@ -165,6 +165,8 @@ async function getDashboardStats(contractorId) {
       address: row.address || '',
       category: row.category,
       createdAt: row.createdAt,
+      preferredTimeUnit: row.preferredTimeUnit || null,
+      preferredTimeValue: row.preferredTimeValue == null ? null : Number(row.preferredTimeValue),
     })),
     needsAssign: needsAssign.map((row) => ({
       id: String(row._id),

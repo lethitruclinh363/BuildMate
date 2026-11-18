@@ -56,26 +56,6 @@ export function ContractorOrderDetailPage() {
             {order.status === 'DEPOSIT_PAID' || order.status === 'STARTED' || order.status === 'IN_PROGRESS' ? (
               <p className="text-sm text-ink-500">{t('materialOrder.escrowHeld')}</p>
             ) : null}
-            {order.status === 'COMPLETED' || order.status === 'CUSTOMER_ACCEPTED' ? (
-              <Button
-                className="w-full"
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  void orderApi
-                    .confirmRemaining(order.id)
-                    .then(() => {
-                      push({ kind: 'success', title: t('materialOrder.remainingConfirmed') });
-                      reload();
-                    })
-                    .catch((err) => push({ kind: 'error', title: te(getApiErrorMessage(err)) }))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                {t('materialOrder.confirmRemaining')}
-              </Button>
-            ) : null}
             {READY_TO_START.includes(order.status) ? (
               <Button
                 className="w-full"

@@ -95,6 +95,7 @@
     "cta": "Confirm completion",
     "title": "Accept the finished work?",
     "body": "Confirm after you have checked the site.",
+    "remainingAck": "Confirming completion also records that the remaining 85% was handled directly with the contractor.",
     "unpaidHint": "Handover does not mean the remaining 85% is paid. The 5% fee posts only when escrow is eligible to settle.",
     "done": "Order completed"
   },

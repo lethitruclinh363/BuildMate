@@ -94,6 +94,21 @@ describe('Flow 07 progress guards', () => {
     assert.match(orders, /Order is not waiting for customer acceptance/);
     assert.match(orders, /duplicated: true/);
     assert.match(orders, /CUSTOMER_ACCEPTED/);
+    assert.match(orders, /acknowledgeDirectRemaining/);
+  });
+
+  it('records remaining 85% as a customer confirmation inside complete, not a separate gateway payment', () => {
+    const orders = readBe('services/orderService.js');
+    const escrow = readBe('services/escrowService.js');
+    const routes = readBe('routes/orderRoutes.js');
+    const controller = readBe('controllers/orderController.js');
+    assert.match(orders, /acknowledgeDirectRemaining\(/);
+    assert.match(escrow, /CUSTOMER_CONFIRMED/);
+    assert.match(escrow, /Direct 85% remaining confirmed \(off platform\)/);
+    assert.doesNotMatch(escrow, /FINAL_PAYMENT/);
+    assert.doesNotMatch(escrow, /mock-success/);
+    assert.doesNotMatch(routes, /remaining-received/);
+    assert.doesNotMatch(controller, /confirmRemaining/);
   });
 
   it('does not treat 85% remaining as platform revenue and settle still needs both flags', () => {
@@ -116,7 +131,12 @@ describe('Flow 07 frontend job surfaces', () => {
     assert.match(contractor, /ProgressUpdateForm/);
     assert.match(customer, /order\.status === 'COMPLETED'/);
     assert.match(customer, /orderApi\.complete/);
-    assert.match(customer, /confirmRemaining/);
+    assert.match(customer, /orders\.complete\.remainingAck/);
+    assert.doesNotMatch(customer, /confirmRemaining/);
+    assert.doesNotMatch(contractor, /confirmRemaining/);
+    const api = readFe('features/orders/services/order.api.ts');
+    assert.doesNotMatch(api, /remaining-received/);
+    assert.doesNotMatch(api, /confirmRemaining/);
     assert.match(form, /accept="image\/jpeg,image\/png,image\/webp,image\/gif"/);
     assert.doesNotMatch(form, /video/);
     const status = readFe('features/orders/types/orderStatus.ts');
@@ -133,7 +153,7 @@ describe('Flow 07 frontend job surfaces', () => {
 });
 
 describe('Flow 07 HTTP auth when API is up', () => {
-  it('rejects unauthenticated progress, complete and remaining confirmation', async (t) => {
+  it('rejects unauthenticated progress and complete', async (t) => {
     const origin = process.env.BUILDMATE_API_ORIGIN || 'http://127.0.0.1:5000';
     try {
       const health = await fetch(`${origin}/api/health`);
@@ -151,12 +171,8 @@ describe('Flow 07 HTTP auth when API is up', () => {
       body: JSON.stringify({ status: 'STARTED', description: 'Unauth start' }),
     });
     const complete = await fetch(`${origin}/api/orders/000000000000000000000000/complete`, { method: 'POST' });
-    const remaining = await fetch(`${origin}/api/orders/000000000000000000000000/remaining-received`, {
-      method: 'POST',
-    });
     assert.equal(progress.status, 401);
     assert.equal(complete.status, 401);
-    assert.equal(remaining.status, 401);
   });
 });
 

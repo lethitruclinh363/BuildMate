@@ -8,6 +8,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PreferredTimeUnit {
+  HOUR
+  DAY
+}
+
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model audit_logs {
   id              BigInt   @id @default(autoincrement())
@@ -901,6 +906,8 @@ model repair_requests {
   service_name_snapshot                           String                 @default("") @db.VarChar(80)
   title                                           String                 @db.VarChar(140)
   description                                     String                 @db.VarChar(2000)
+  preferred_time_unit                             PreferredTimeUnit?
+  preferred_time_value                            Int?
   location_id                                     BigInt?
   status                                          String                 @default("PENDING") @db.VarChar(20)
   created_at                                      DateTime               @default(now()) @db.Timestamptz(6)

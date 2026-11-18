@@ -12,6 +12,16 @@ function text(value, max) {
   return max ? raw.slice(0, max) : raw;
 }
 
+function preferredTimeColumns(doc) {
+  const unit = doc.preferredTimeUnit === 'HOUR' || doc.preferredTimeUnit === 'DAY' ? doc.preferredTimeUnit : null;
+  const raw = doc.preferredTimeValue;
+  const value = raw === '' || raw == null ? null : Number(raw);
+  if (!unit || !Number.isInteger(value)) {
+    return { preferred_time_unit: null, preferred_time_value: null };
+  }
+  return { preferred_time_unit: unit, preferred_time_value: value };
+}
+
 function legacyOf(value) {
   if (value == null || value === '') return '';
   if (typeof value.toHexString === 'function') return value.toHexString();
@@ -150,6 +160,8 @@ class PgRequest {
       catalogServiceId: this.catalogServiceId || '',
       title: this.title,
       description: this.description,
+      preferredTimeUnit: this.preferredTimeUnit || null,
+      preferredTimeValue: this.preferredTimeValue == null ? null : Number(this.preferredTimeValue),
       images: this.images,
       videos: this.videos,
       address: this.address || '',
@@ -313,6 +325,8 @@ function requestFromRow(row) {
     catalogServiceId: row.catalog_services?.code || row.catalog_services?.legacy_mongo_id || '',
     title: row.title,
     description: row.description,
+    preferredTimeUnit: row.preferred_time_unit || null,
+    preferredTimeValue: row.preferred_time_value == null ? null : Number(row.preferred_time_value),
     images: media.filter((item) => item.media_type === 'IMAGE').map((item) => item.file_url),
     videos: media.filter((item) => item.media_type === 'VIDEO').map((item) => item.file_url),
     address: row.locations?.formatted_address || '',
@@ -446,6 +460,7 @@ async function persistRequest(doc, tx) {
     service_name_snapshot: text(doc.serviceName, 80),
     title: text(doc.title, 140),
     description: text(doc.description, 2000),
+    ...preferredTimeColumns(doc),
     location_id: locationId,
     status: doc.status || 'PENDING',
     updated_at: new Date(),

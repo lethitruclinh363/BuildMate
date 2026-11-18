@@ -95,6 +95,7 @@
     "cta": "Xác nhận hoàn thành",
     "title": "Nghiệm thu công việc?",
     "body": "Xác nhận sau khi kiểm tra hiện trường.",
+    "remainingAck": "Khi xác nhận hoàn thành, bạn đồng thời xác nhận khoản thanh toán còn lại 85% đã được xử lý trực tiếp với nhà thầu.",
     "unpaidHint": "Nghiệm thu không tự ghi nhận 85% đã trả. Phí 5% chỉ ghi khi escrow đủ điều kiện giải ngân.",
     "done": "Đã nghiệm thu đơn"
   },

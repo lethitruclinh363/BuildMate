@@ -243,7 +243,22 @@
     "confirmCancel": "Confirm cancel",
     "cancelBack": "Go back",
     "titleMin": "Add a short title",
-    "descMin": "Describe the problem"
+    "descMin": "Describe the problem",
+    "preferredTimeTitle": "Preferred repair time",
+    "preferredTimeHour": "Hours",
+    "preferredTimeDay": "Days",
+    "preferredTimeNone": "No specific request",
+    "preferredTimeDuration": "Duration",
+    "preferredTimePick": "Choose a duration",
+    "preferredTimeHourOption": "{n} hours",
+    "preferredTimeDayOption": "{n} days",
+    "preferredTimePreviewHour": "Preferred time: Within {n} hours",
+    "preferredTimePreviewDay": "Preferred time: Within {n} days",
+    "preferredTimeWithinHour": "Within {n} hours",
+    "preferredTimeWithinDay": "Within {n} days",
+    "preferredTimeHint": "Time is counted from when you send the request. This is the window you prefer for the crew to survey or start work, not a promise that the repair will be finished.",
+    "preferredTimeUnset": "The customer has not set a preferred time",
+    "preferredTimeDurationRequired": "Choose a preferred duration, or select No specific request."
   },
   "materialRequest": {
     "cta": "Request materials",
