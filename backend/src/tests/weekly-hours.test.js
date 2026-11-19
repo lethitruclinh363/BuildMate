@@ -52,6 +52,19 @@ describe('weekly operating hours', () => {
     assert.throws(() => parseWeeklyHours(hours), /15-minute/);
   });
 
+  it('accepts minute-level times and rejects invalid clock values', () => {
+    const hours = sampleHours();
+    hours.days[0].open = '07:10';
+    assert.equal(parseWeeklyHours(hours).days[0].open, '07:10');
+
+    hours.days[0].open = '07:60';
+    assert.throws(() => parseWeeklyHours(hours), /valid opening and closing times/);
+
+    hours.days[0].open = '24:00';
+    assert.throws(() => parseWeeklyHours(hours), /valid opening and closing times/);
+
+  });
+
   it('keeps two partners independent and summarizes a valid week', () => {
     const first = parseWeeklyHours(sampleHours());
     const second = parseWeeklyHours({

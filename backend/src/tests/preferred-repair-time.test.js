@@ -23,8 +23,13 @@ function readBe(rel) {
 const base = {
   contractorId: '507f1f77bcf86cd799439011',
   category: 'PLUMBING',
+  catalogServiceId: 'PLUMBING::PipeRepair',
   title: 'Leaking pipe',
   description: 'Water under the sink overnight',
+  address: 'Nguyen Van Cu, Ninh Kieu',
+  lat: '10.045',
+  lng: '105.746',
+  locationConfirmed: 'true',
 };
 
 describe('preferred repair time validation', () => {

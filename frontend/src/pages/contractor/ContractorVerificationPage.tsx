@@ -8,9 +8,9 @@ import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Card } from '@/components/ui/Card';
+import { VerificationDocThumb } from '@/components/partner/VerificationDocThumb';
 import { catalogPickLabel, catalogServiceLabel } from '@/data/contractor-services';
 import { useContractorWorkspace } from '@/hooks/useContractorWorkspace';
-import { VerificationDocThumb } from '@/components/partner/VerificationDocThumb';
 import { mediaUrl } from '@/lib/partner-api';
 import { useI18n } from '@/locales';
 

@@ -79,5 +79,5 @@ backend/query_users.cjs
 *.bak
 *.temp
 
-# Ignore project documentation - keep local only
-/docs/
+# Local scratch tests at the repo root. Tracked suites stay under backend/src/tests.
+/tests/

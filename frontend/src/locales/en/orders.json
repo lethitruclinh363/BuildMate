@@ -149,7 +149,7 @@
     "collected": "Store confirmed collection",
     "codHint": "Pay on delivery (COD) or transfer the store directly. BuildMate does not hold this money.",
     "waitDeposit": "Wait for the customer deposit before starting work.",
-    "escrowHeld": "BuildMate is holding the deposit (mock). The contractor has not received the 10% yet.",
+    "escrowHeld": "BuildMate is holding the deposit (mock). The contractor has not received the 5% yet.",
     "confirmRemaining": "Confirm the remaining 85% was paid directly",
     "remainingConfirmed": "Direct 85% payment recorded",
     "settleEscrow": "Settle escrow (mock)",

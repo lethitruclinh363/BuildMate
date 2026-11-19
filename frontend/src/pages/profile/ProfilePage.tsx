@@ -162,40 +162,6 @@ export function ProfilePage() {
               <Mail className="h-4 w-4 shrink-0" />
               <span className="truncate">{user.email}</span>
             </p>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                void onAvatar(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            <Button className="mt-4 w-full" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-              <Camera className="h-4 w-4" />
-              {t('profile.changeAvatar')}
-            </Button>
-            <div className="mt-5 space-y-3 rounded-xl bg-mist-100/70 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold text-navy-800">
-                <ShieldCheck className="h-4 w-4 text-copper-500" />
-                {t('profile.status')}
-              </p>
-              <div className="flex items-start gap-3 text-sm text-ink-600">
-                <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
-                <span>{labeled(t, 'role', user.role)}</span>
-              </div>
-              <div className="flex items-start gap-3 text-sm text-ink-600">
-                <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
-                <span>{t('profile.memberSince', { date: new Date(user.createdAt || Date.now()).toLocaleDateString() })}</span>
-              </div>
-              {user.phone ? (
-                <div className="flex items-start gap-3 text-sm text-ink-600">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
-                  <span>{user.phone}</span>
-                </div>
-              ) : null}
-            </div>
           </div>
         </Card>
 
