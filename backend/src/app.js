@@ -15,29 +15,43 @@ const { isBlockedPublicUpload } = require('./utils/public-uploads');
 const { canServeContractorPublicFile } = require('./utils/contractor-public-upload');
 const apiRoutes = require('./routes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
+const { ApiError } = require('./utils/ApiError');
 const { sanitizeInput } = require('./middleware/sanitizeMiddleware');
 const { apiLimiter, authLimiter, locationLimiter, otpRequestLimiter } = require('./middleware/rateLimitMiddleware');
 const { requestTiming } = require('./middleware/requestTiming');
 // const { sanitizeInput } = require('./middleware/sanitizeMiddleware');
 
+function normalizeOrigin(url) {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+  } catch {
+    return trimmed.replace(/\/+$/, '').toLowerCase();
+  }
+}
+
 function allowedOrigins() {
-  return String(env.clientUrl || process.env.CLIENT_URL || '')
+  const source = process.env.CLIENT_URL || env.clientUrl || '';
+  const list = String(source)
     .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
+    .map((item) => normalizeOrigin(item))
+    .filter((item) => item && item !== '*');
+  return Array.from(new Set(list));
 }
 
 function corsOrigin() {
-  const allowed = allowedOrigins();
-
   return function originCheck(origin, callback) {
     if (!origin) {
       return callback(null, true);
     }
-    if (allowed.includes(origin) || allowed.includes('*')) {
+    const normalized = normalizeOrigin(origin);
+    const allowed = allowedOrigins();
+    if (allowed.includes(normalized)) {
       return callback(null, true);
     }
-    return callback(new Error('CORS blocked'));
+    return callback(new ApiError(403, 'CORS blocked'));
   };
 }
 
@@ -58,7 +72,7 @@ function createApp() {
       origin: corsOrigin(),
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'ngrok-skip-browser-warning'],
     })
   );
   app.use(morgan(env.isProd ? 'combined' : 'dev'));

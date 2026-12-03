@@ -6,6 +6,7 @@ import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { locationApi } from '@/features/map/services/location.api';
+import { CACHE_TTL, queryCache } from '@/lib/cache';
 import { explorePathFromLocation } from '@/lib/partner-paths';
 import { useI18n } from '@/locales';
 import type { CatalogService } from '@/types/partner';
@@ -18,21 +19,36 @@ export function ContractorPublicPage() {
   const { pathname } = useLocation();
   const mapHome = explorePathFromLocation(pathname);
   const embedded = pathname.startsWith('/customer/');
-  const [loading, setLoading] = useState(true);
+  const cached = id ? queryCache.get<any>(`contractor:${id}`) : undefined;
+  const [loading, setLoading] = useState(!cached);
   const [payload, setPayload] = useState<{
     publicProfile: PublicContractorProfile | null;
     highlights?: PublicHighlights;
     services: CatalogService[];
     visibility?: 'LIVE' | 'INACTIVE' | 'PAUSED';
-  } | null>(null);
+  } | null>(cached || null);
 
   useEffect(() => {
     if (!id) return;
-    setLoading(true);
+    if (!cached) setLoading(true);
     locationApi
       .contractor(id)
-      .then((res) => setPayload(res.data.data))
-      .catch(() => setPayload(null))
+      .then((res) => {
+        const data = res.data?.data;
+        if (data) {
+          queryCache.set(`contractor:${id}`, data, CACHE_TTL.PROFILE);
+          if (data.contractor?.id) {
+            queryCache.set(`contractor:${data.contractor.id}`, data, CACHE_TTL.PROFILE);
+          }
+          if (data.contractor?.userId) {
+            queryCache.set(`contractor:${data.contractor.userId}`, data, CACHE_TTL.PROFILE);
+          }
+        }
+        setPayload(data);
+      })
+      .catch(() => {
+        if (!cached) setPayload(null);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 

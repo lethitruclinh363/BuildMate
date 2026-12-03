@@ -5,7 +5,14 @@ const { env } = require('../config/env');
 let transporter = null;
 
 function isSmtpConfigured() {
-  return Boolean(env.smtpHost && env.smtpUser && env.smtpPass);
+  const host = env.emailHost || env.smtpHost;
+  const user = env.emailUser || env.smtpUser;
+  const pass = env.emailPass || env.smtpPass;
+  return Boolean(host && user && pass);
+}
+
+function resetTransporter() {
+  transporter = null;
 }
 
 function getTransporter() {
@@ -13,14 +20,25 @@ function getTransporter() {
 
   if (!isSmtpConfigured()) return null;
 
+  const port = Number(env.emailPort || env.smtpPort) || 587;
+  const host = env.emailHost || env.smtpHost || 'smtp.gmail.com';
+  const user = String(env.emailUser || env.smtpUser).trim();
+  const pass = String(env.emailPass || env.smtpPass).replace(/\s/g, '');
+
   transporter = nodemailer.createTransport({
-    host: env.smtpHost,
-    port: env.smtpPort,
-    secure: env.smtpPort === 465,
+    host,
+    port,
+    secure: port === 465, // false for 587 (uses STARTTLS)
     auth: {
-      user: env.smtpUser,
-      pass: String(env.smtpPass).replace(/\s/g, ''),
+      user,
+      pass,
     },
+    tls: {
+      rejectUnauthorized: true,
+    },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 15000,
   });
 
   return transporter;
@@ -181,28 +199,35 @@ function emailButton(href, label) {
   </table>`;
 }
 
-function otpEmailHtml({ name, otp, purpose = 'verify' }) {
-  const displayName = escapeHtml(name || 'bạn');
+function otpEmailHtml({ name, otp, purpose = 'verify', language = 'vi' }) {
+  const isEn = language === 'en';
+  const displayName = escapeHtml(name || (isEn ? 'there' : 'bạn'));
   const isReset = purpose === 'reset';
 
-  const title = isReset
-    ? 'Đặt lại mật khẩu'
-    : 'Xác thực email';
+  const title = isEn
+    ? (isReset ? 'Reset password' : 'Email verification')
+    : (isReset ? 'Đặt lại mật khẩu' : 'Xác thực email');
 
-  const intro = isReset
-    ? 'Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản <strong>BuildMate</strong>. Dùng mã bên dưới. Mã có hiệu lực <strong>5 phút</strong> và chỉ sử dụng một lần.'
-    : 'Cảm ơn bạn đã đăng ký tài khoản <strong>BuildMate</strong>. Dùng mã bên dưới để xác thực email. Mã có hiệu lực <strong>5 phút</strong> và chỉ sử dụng một lần.';
+  const intro = isEn
+    ? (isReset
+        ? 'You (or someone else) requested a password reset for your <strong>BuildMate</strong> account. Use the code below. This code is valid for <strong>5 minutes</strong> and can only be used once.'
+        : 'Thank you for registering with <strong>BuildMate</strong>. Use the code below to verify your email. This code is valid for <strong>5 minutes</strong> and can only be used once.')
+    : (isReset
+        ? 'Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản <strong>BuildMate</strong>. Dùng mã bên dưới. Mã có hiệu lực trong <strong>5 phút</strong> và chỉ sử dụng được một lần.'
+        : 'Cảm ơn bạn đã đăng ký tài khoản <strong>BuildMate</strong>. Dùng mã bên dưới để xác thực email. Mã có hiệu lực trong <strong>5 phút</strong> và chỉ sử dụng được một lần.');
 
-  const label = isReset
-    ? 'MÃ ĐẶT LẠI MẬT KHẨU'
-    : 'MÃ XÁC THỰC';
+  const label = isEn
+    ? (isReset ? 'PASSWORD RESET CODE' : 'VERIFICATION CODE')
+    : (isReset ? 'MÃ ĐẶT LẠI MẬT KHẨU' : 'MÃ XÁC THỰC');
 
-  const note = 'Vì an toàn cho tài khoản, tuyệt đối không cung cấp mã này với bất kì ai';
+  const note = isEn
+    ? 'For your security, never share this code with anyone.'
+    : 'Vì an toàn tài khoản, tuyệt đối không chia sẻ mã này với bất kỳ ai.';
 
   const safeOtp = escapeHtml(otp);
 
   return buildMateEmailLayout({
-    language: 'vi',
+    language: isEn ? 'en' : 'vi',
     title: `BuildMate ${title}`,
     preheader: `${label} ${otp}`,
 
@@ -210,7 +235,7 @@ function otpEmailHtml({ name, otp, purpose = 'verify' }) {
       <p
         style="margin:0 0 12px;color:#1b2a4a;font-size:18px;"
       >
-        Xin chào ${displayName},
+        ${isEn ? 'Hello' : 'Xin chào'} ${displayName},
       </p>
 
       <p
@@ -254,35 +279,29 @@ function otpEmailHtml({ name, otp, purpose = 'verify' }) {
   });
 }
 
-function buildOtpEmail({ name, otp, purpose = 'verify' }) {
+function buildOtpEmail({ name, otp, purpose = 'verify', language = 'vi' }) {
+  const isEn = language === 'en';
   const isReset = purpose === 'reset';
 
-  const safetyNotice =
-    'Vì an toàn cho tài khoản, tuyệt đối không cung cấp mã này với bất kì ai';
+  const safetyNotice = isEn
+    ? 'For your security, never share this code with anyone.'
+    : 'Vì an toàn tài khoản, tuyệt đối không chia sẻ mã này với bất kỳ ai.';
 
-  const subject = isReset
-    ? 'BuildMate — mã đặt lại mật khẩu'
-    : 'BuildMate — mã xác thực email';
+  const subject = isEn
+    ? (isReset ? 'BuildMate — Password reset code' : 'BuildMate — Email verification code')
+    : (isReset ? 'BuildMate — mã đặt lại mật khẩu' : 'BuildMate — mã xác thực email');
 
-  const text = isReset
-    ? `BuildMate
-
-Xin chào ${name || ''},
-Mã đặt lại mật khẩu: ${otp}
-Mã hết hạn sau 5 phút và chỉ sử dụng một lần.
-
-${safetyNotice}`
-    : `BuildMate
-
-Xin chào ${name || ''},
-Mã xác thực của bạn là: ${otp}
-Mã hết hạn sau 5 phút và chỉ sử dụng một lần.
-
-${safetyNotice}`;
+  const text = isEn
+    ? (isReset
+        ? `BuildMate\n\nHello ${name || ''},\nPassword reset code: ${otp}\nThe code is valid for 5 minutes and can only be used once.\n\n${safetyNotice}`
+        : `BuildMate\n\nHello ${name || ''},\nYour verification code is: ${otp}\nThe code is valid for 5 minutes and can only be used once.\n\n${safetyNotice}`)
+    : (isReset
+        ? `BuildMate\n\nXin chào ${name || ''},\nMã đặt lại mật khẩu: ${otp}\nMã có hiệu lực trong 5 phút và chỉ sử dụng được một lần.\n\n${safetyNotice}`
+        : `BuildMate\n\nXin chào ${name || ''},\nMã xác thực của bạn là: ${otp}\nMã có hiệu lực trong 5 phút và chỉ sử dụng được một lần.\n\n${safetyNotice}`);
 
   return {
     subject,
-    html: otpEmailHtml({ name, otp, purpose }),
+    html: otpEmailHtml({ name, otp, purpose, language }),
     text,
   };
 }
@@ -424,6 +443,210 @@ BuildMate — Hệ điều hành xây dựng`;
   };
 }
 
+function renderWelcomeEmail({ name, role, language = 'vi' }) {
+  const isEn = language === 'en';
+  const displayName = escapeHtml(name || (isEn ? 'there' : 'bạn'));
+  const origin = appOrigin();
+  const loginUrl = `${origin}/login`;
+
+  if (role === 'CONTRACTOR') {
+    const subject = isEn
+      ? 'BuildMate — Account Activated & Contractor Profile Incomplete'
+      : 'BuildMate — Kích hoạt tài khoản & Hoàn tất hồ sơ Thợ thi công';
+
+    const text = isEn
+      ? `BuildMate\n\nHello ${name || ''},\n\nYour BuildMate account has been verified successfully.\n\nPROFILE STATUS: INCOMPLETE (Pending Review)\nImportant Notice: Your account is verified, but your contractor profile is not yet approved for live operations. Please sign in to complete your trade skills, certifications/portfolio, and operating areas. Once submitted, the BuildMate Admin Team will review your application before you can accept job requests and submit quotations.\n\nSign in: ${loginUrl}\n\nBuildMate — Local Building Platform`
+      : `BuildMate\n\nXin chào ${name || ''},\n\nEmail tài khoản BuildMate của bạn đã được xác thực thành công.\n\nTRẠNG THÁI HỒ SƠ: CHƯA HOÀN TẤT (INCOMPLETE) — ĐANG CHỜ XÉT DUYỆT\nLưu ý quan trọng: Tài khoản của bạn đã được tạo thành công nhưng hồ sơ năng lực thợ thi công chưa được kích hoạt để nhận việc. Vui lòng đăng nhập để hoàn tất thông tin tay nghề, chứng chỉ/portfolio và khu vực hoạt động. Sau khi hoàn tất, Ban Quản trị BuildMate sẽ xét duyệt trước khi bạn có thể nhận yêu cầu và gửi báo giá.\n\nĐăng nhập: ${loginUrl}\n\nBuildMate — Hệ điều hành xây dựng`;
+
+    const contentHtml = isEn
+      ? `
+        <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+          Hello ${displayName},
+        </p>
+        <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+          Your BuildMate account email has been verified successfully!
+        </p>
+        <div style="margin:0 0 20px;padding:16px 20px;background:#fff8f0;border-left:4px solid #c4783a;border-radius:8px;">
+          <p style="margin:0 0 6px;color:#c4783a;font-size:12px;letter-spacing:1.5px;font-weight:700;font-family:Arial,Helvetica,sans-serif;">
+            PROFILE STATUS: INCOMPLETE (PENDING ADMIN REVIEW)
+          </p>
+          <p style="margin:0;color:#5a4a3a;font-size:14px;line-height:1.6;">
+            <strong>Important notice:</strong> Your email is verified, but your contractor profile is not yet approved for live operations. Please sign in to complete your trade services, certifications, portfolio, and operating coverage. Once submitted, our Admin Team will review your application before you can receive job requests and send quotes.
+          </p>
+        </div>
+        ${emailButton(loginUrl, 'Sign In & Complete Profile →')}
+        <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+          Thank you for partnering with BuildMate.
+        </p>
+      `
+      : `
+        <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+          Xin chào ${displayName},
+        </p>
+        <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+          Email tài khoản BuildMate của bạn đã được xác thực thành công!
+        </p>
+        <div style="margin:0 0 20px;padding:16px 20px;background:#fff8f0;border-left:4px solid #c4783a;border-radius:8px;">
+          <p style="margin:0 0 6px;color:#c4783a;font-size:12px;letter-spacing:1.5px;font-weight:700;font-family:Arial,Helvetica,sans-serif;">
+            TRẠNG THÁI HỒ SƠ: CHƯA HOÀN TẤT (CHỜ BAN QUẢN TRỊ XÉT DUYỆT)
+          </p>
+          <p style="margin:0;color:#5a4a3a;font-size:14px;line-height:1.6;">
+            <strong>Lưu ý quan trọng:</strong> Tài khoản của bạn đã được tạo nhưng hồ sơ năng lực thợ thi công chưa được kích hoạt để nhận việc. Vui lòng đăng nhập để hoàn tất thông tin tay nghề, chứng chỉ hành nghề, portfolio và khu vực hoạt động. Ban Quản trị BuildMate sẽ xét duyệt hồ sơ trước khi bạn có thể nhận yêu cầu và gửi báo giá cho khách hàng.
+          </p>
+        </div>
+        ${emailButton(loginUrl, 'Đăng nhập & Hoàn thiện hồ sơ →')}
+        <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+          Cảm ơn bạn đã lựa chọn hợp tác cùng BuildMate.
+        </p>
+      `;
+
+    return {
+      subject,
+      text,
+      html: buildMateEmailLayout({
+        language: isEn ? 'en' : 'vi',
+        title: subject,
+        preheader: isEn
+          ? 'Your email is verified. Please complete your profile for Admin review.'
+          : 'Email đã xác thực. Vui lòng hoàn tất hồ sơ để chờ xét duyệt.',
+        contentHtml,
+      }),
+    };
+  }
+
+  if (role === 'MATERIAL_STORE_OWNER') {
+    const subject = isEn
+      ? 'BuildMate — Account Activated & Store Profile Incomplete'
+      : 'BuildMate — Kích hoạt tài khoản & Hoàn tất hồ sơ Cửa hàng Vật tư';
+
+    const text = isEn
+      ? `BuildMate\n\nHello ${name || ''},\n\nYour BuildMate account has been verified successfully.\n\nPROFILE STATUS: INCOMPLETE (Pending Review)\nImportant Notice: Your account is verified, but your material store is not yet listed publicly. Please sign in to update your store details, business address, hotline, and material catalog. The BuildMate Admin Team will review your store details before activating quotation requests.\n\nSign in: ${loginUrl}\n\nBuildMate — Local Building Platform`
+      : `BuildMate\n\nXin chào ${name || ''},\n\nEmail tài khoản BuildMate của bạn đã được xác thực thành công.\n\nTRẠNG THÁI HỒ SƠ: CHƯA HOÀN TẤT (INCOMPLETE) — ĐANG CHỜ XÉT DUYỆT\nLưu ý quan trọng: Tài khoản của bạn đã được tạo nhưng cửa hàng vật tư chưa được hiển thị công khai. Vui lòng đăng nhập để cập nhật thông tin cửa hàng, địa chỉ kinh doanh, hotline và danh mục vật tư. Ban Quản trị BuildMate sẽ xét duyệt thông tin trước khi kích hoạt tính năng nhận yêu cầu báo giá vật liệu.\n\nĐăng nhập: ${loginUrl}\n\nBuildMate — Hệ điều hành xây dựng`;
+
+    const contentHtml = isEn
+      ? `
+        <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+          Hello ${displayName},
+        </p>
+        <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+          Your BuildMate store account email has been verified successfully!
+        </p>
+        <div style="margin:0 0 20px;padding:16px 20px;background:#fff8f0;border-left:4px solid #c4783a;border-radius:8px;">
+          <p style="margin:0 0 6px;color:#c4783a;font-size:12px;letter-spacing:1.5px;font-weight:700;font-family:Arial,Helvetica,sans-serif;">
+            STORE STATUS: INCOMPLETE (PENDING ADMIN REVIEW)
+          </p>
+          <p style="margin:0;color:#5a4a3a;font-size:14px;line-height:1.6;">
+            <strong>Important notice:</strong> Your store account is created, but your store is not yet active or listed publicly. Please sign in to complete your store profile, business address, hotline, and product catalog. Our Admin Team will review your store details before enabling material quotation requests from customers and contractors.
+          </p>
+        </div>
+        ${emailButton(loginUrl, 'Sign In & Complete Store Profile →')}
+        <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+          Thank you for partnering with BuildMate.
+        </p>
+      `
+      : `
+        <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+          Xin chào ${displayName},
+        </p>
+        <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+          Email tài khoản BuildMate của bạn đã được xác thực thành công!
+        </p>
+        <div style="margin:0 0 20px;padding:16px 20px;background:#fff8f0;border-left:4px solid #c4783a;border-radius:8px;">
+          <p style="margin:0 0 6px;color:#c4783a;font-size:12px;letter-spacing:1.5px;font-weight:700;font-family:Arial,Helvetica,sans-serif;">
+            TRẠNG THÁI CỬA HÀNG: CHƯA HOÀN TẤT (CHỜ BAN QUẢN TRỊ XÉT DUYỆT)
+          </p>
+          <p style="margin:0;color:#5a4a3a;font-size:14px;line-height:1.6;">
+            <strong>Lưu ý quan trọng:</strong> Tài khoản cửa hàng đã được tạo nhưng thông tin chưa được kích hoạt công khai trên nền tảng. Vui lòng đăng nhập để cập nhật địa chỉ kinh doanh, hotline, danh mục vật tư và bảng giá. Ban Quản trị BuildMate sẽ xét duyệt thông tin trước khi mở tính năng tiếp nhận yêu cầu báo giá vật liệu.
+          </p>
+        </div>
+        ${emailButton(loginUrl, 'Đăng nhập & Cập nhật cửa hàng →')}
+        <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+          Cảm ơn bạn đã lựa chọn hợp tác cùng BuildMate.
+        </p>
+      `;
+
+    return {
+      subject,
+      text,
+      html: buildMateEmailLayout({
+        language: isEn ? 'en' : 'vi',
+        title: subject,
+        preheader: isEn
+          ? 'Your email is verified. Please complete your store profile for Admin review.'
+          : 'Email đã xác thực. Vui lòng cập nhật cửa hàng để chờ xét duyệt.',
+        contentHtml,
+      }),
+    };
+  }
+
+  // CUSTOMER (default)
+  const customerRequestsUrl = `${origin}/customer/repair-requests`;
+  const subject = isEn
+    ? 'Welcome to BuildMate — Account Activated!'
+    : 'Chào mừng bạn đến với BuildMate — Tài khoản đã kích hoạt!';
+
+  const text = isEn
+    ? `BuildMate\n\nHello ${name || ''},\n\nCongratulations! Your BuildMate account has been verified and activated successfully.\n\nYou can now submit repair requests, explore trusted local contractors, and order construction materials with transparent pricing and milestone escrow protection.\n\nGet Started: ${customerRequestsUrl}\n\nBuildMate — Local Building Platform`
+    : `BuildMate\n\nXin chào ${name || ''},\n\nChúc mừng bạn! Tài khoản BuildMate của bạn đã được xác thực và kích hoạt thành công.\n\nBạn đã có thể bắt đầu tạo yêu cầu sửa chữa, tìm kiếm đội thợ uy tín tại địa phương và đặt mua vật tư xây dựng với giá minh bạch và quy trình bảo vệ thanh toán an toàn.\n\nBắt đầu ngay: ${customerRequestsUrl}\n\nBuildMate — Hệ điều hành xây dựng`;
+
+  const contentHtml = isEn
+    ? `
+      <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+        Hello ${displayName},
+      </p>
+      <p style="margin:0 0 16px;color:#1b2a4a;font-size:22px;line-height:1.3;font-weight:700;">
+        Welcome to BuildMate!
+      </p>
+      <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+        Your account has been verified and activated successfully. You are now ready to experience a modern, transparent building and repair service:
+      </p>
+      <ul style="margin:0 0 20px 20px;padding:0;color:#4a4453;font-size:15px;line-height:1.8;">
+        <li>Create repair requests with photo attachments and preferred schedules.</li>
+        <li>Connect with verified, skilled local contractors.</li>
+        <li>Browse and order construction materials with upfront quotes.</li>
+        <li>Keep your payments protected in escrow until satisfactory completion.</li>
+      </ul>
+      ${emailButton(customerRequestsUrl, 'Start Exploring BuildMate →')}
+      <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+        If you have any questions, our support team is always here to assist you.
+      </p>
+    `
+    : `
+      <p style="margin:0 0 12px;color:#1b2a4a;font-size:18px;">
+        Xin chào ${displayName},
+      </p>
+      <p style="margin:0 0 16px;color:#1b2a4a;font-size:22px;line-height:1.3;font-weight:700;">
+        Chào mừng bạn đến với BuildMate!
+      </p>
+      <p style="margin:0 0 16px;color:#4a4453;font-size:15px;line-height:1.6;">
+        Tài khoản của bạn đã được xác thực và kích hoạt thành công. Từ bây giờ bạn có thể trải nghiệm các dịch vụ xây dựng và sửa chữa thuận tiện, minh bạch:
+      </p>
+      <ul style="margin:0 0 20px 20px;padding:0;color:#4a4453;font-size:15px;line-height:1.8;">
+        <li>Tạo yêu cầu sửa chữa nhà ở với hình ảnh thực tế và khung giờ mong muốn.</li>
+        <li>Kết nối với đội ngũ thợ lành nghề, được xác minh danh tính và năng lực.</li>
+        <li>Tra cứu và đặt vật tư xây dựng trực tiếp từ các cửa hàng uy tín.</li>
+        <li>An tâm thanh toán với cơ chế tạm giữ tiền cọc an toàn cho đến khi nghiệm thu.</li>
+      </ul>
+      ${emailButton(customerRequestsUrl, 'Bắt đầu sử dụng ngay →')}
+      <p style="margin:20px 0 0;color:#6b6258;font-size:13px;line-height:1.5;">
+        Nếu bạn cần trợ giúp, đội ngũ hỗ trợ BuildMate luôn sẵn sàng đồng hành cùng bạn.
+      </p>
+    `;
+
+  return {
+    subject,
+    text,
+    html: buildMateEmailLayout({
+      language: isEn ? 'en' : 'vi',
+      title: subject,
+      preheader: isEn
+        ? 'Your account has been verified and is ready to use.'
+        : 'Tài khoản của bạn đã được xác thực và sẵn sàng sử dụng.',
+      contentHtml,
+    }),
+  };
+}
+
 async function sendEmail({ to, subject, text, html }) {
   const mailer = getTransporter();
 
@@ -442,27 +665,38 @@ async function sendEmail({ to, subject, text, html }) {
     };
   }
 
-  await mailer.sendMail({
-    from: env.smtpFrom || `"BuildMate" <${env.smtpUser}>`,
-    to,
-    subject,
-    text,
-    html,
-  });
+  try {
+    const info = await mailer.sendMail({
+      from: env.emailFrom || env.smtpFrom || `"BuildMate" <${env.emailUser || env.smtpUser}>`,
+      to,
+      subject,
+      text,
+      html,
+    });
 
-  return {
-    sent: true,
-    skipped: false,
-  };
+    console.log(`[email] Đã gửi thành công tới ${to} (Message-ID: ${info.messageId})`);
+
+    return {
+      sent: true,
+      skipped: false,
+      messageId: info.messageId,
+      response: info.response,
+      accepted: info.accepted,
+    };
+  } catch (err) {
+    console.error(`[email] Lỗi gửi email tới ${to}:`, err.message);
+    throw err;
+  }
 }
 
-async function sendOtpMail({ to, name, otp, purpose }) {
+async function sendOtpMail({ to, name, otp, purpose, language = 'vi' }) {
   return sendEmail({
     to,
     ...buildOtpEmail({
       name,
       otp,
       purpose,
+      language,
     }),
   });
 }
@@ -481,21 +715,38 @@ async function sendPartnerApprovedEmail({ to, name, language }) {
   });
 }
 
-async function sendVerificationEmail({ to, name, otp }) {
+async function sendWelcomeEmail({ to, name, role, language = 'vi' }) {
+  const message = renderWelcomeEmail({
+    name,
+    role,
+    language,
+  });
+
+  return sendEmail({
+    to,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+  });
+}
+
+async function sendVerificationEmail({ to, name, otp, language = 'vi' }) {
   return sendOtpMail({
     to,
     name,
     otp,
     purpose: 'verify',
+    language,
   });
 }
 
-async function sendResetPasswordEmail({ to, name, otp }) {
+async function sendResetPasswordEmail({ to, name, otp, language = 'vi' }) {
   return sendOtpMail({
     to,
     name,
     otp,
     purpose: 'reset',
+    language,
   });
 }
 
@@ -505,11 +756,15 @@ module.exports = {
   sendEmail,
   buildMateEmailLayout,
   renderPartnerApprovalEmail,
+  renderWelcomeEmail,
   otpEmailHtml,
   sendPartnerApprovedEmail,
+  sendWelcomeEmail,
   sendVerificationEmail,
   sendResetPasswordEmail,
   sendPasswordResetEmail,
   buildOtpEmail,
   isSmtpConfigured,
+  getTransporter,
+  resetTransporter,
 };

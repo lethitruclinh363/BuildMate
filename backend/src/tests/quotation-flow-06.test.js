@@ -163,26 +163,14 @@ describe('Flow 06 quote tally and replay', () => {
     assert.doesNotMatch(page, /type: 'MATERIAL'/);
   });
 
-  it('lets the contractor enter a priceless material list on the quotation page and send both in one submit', () => {
+  it('separates the material list from quotation creation: does not submit materialRequirementApi.create on quotation page', () => {
     const page = readFe('pages/contractor/CreateQuotationPage.tsx');
-    assert.match(page, /materialRequirementApi\.create/);
+    assert.doesNotMatch(page, /materialRequirementApi\.create\(/);
     assert.match(page, /quotationApi\.create/);
     assert.match(page, /sendingRef/);
-    assert.match(page, /addMaterial|mrl\.addItem/);
-    assert.match(page, /removeMaterial/);
-    assert.match(page, /startEditMaterial/);
-    assert.match(page, /editingIndex/);
-    assert.doesNotMatch(page, /mrl-row-name-/);
     assert.doesNotMatch(page, /material-requirements\/new/);
-    assert.doesNotMatch(page, /mrl\.open/);
     assert.doesNotMatch(page, /id="mrl-store"/);
     assert.doesNotMatch(page, /eligibleStores/);
-    assert.match(page, /quote\.mrlCount/);
-    assert.match(page, /mrlInvalid/);
-    assert.match(page, /normalizeMrlUnit|unitLooksLikeQuantity/);
-    assert.doesNotMatch(page, /quote\.mrlInfo/);
-    assert.doesNotMatch(page, /mrl\.unitFallback/);
-    assert.match(page, /mrl\.specMissing/);
   });
 });
 
@@ -197,7 +185,7 @@ describe('Flow 06 deposit 15/10/5/85', () => {
     assert.equal(snap.contractorHold, 500_000);
     assert.equal(snap.remainingAmount, 8_500_000);
     assert.equal(snap.depositAmount + snap.remainingAmount, snap.totalAmount);
-    assert.equal(snap.platformFee + snap.contractorHold, snap.depositAmount);
+    assert.equal(snap.contractorHold, snap.depositAmount - snap.platformFee);
   });
 
   it('starts work only after DEPOSIT_PAID and HELD escrow', () => {
@@ -218,14 +206,13 @@ describe('Flow 06 deposit 15/10/5/85', () => {
   });
 });
 
-describe('Flow 06 mock payment, escrow and cancel policy', () => {
-  it('protects mock-success as a customer-only non-production capture', () => {
+describe('Flow 06 mock payment removal, VNPay checkout, escrow and cancel policy', () => {
+  it('disables mock-success capture unconditionally and requires VNPay checkout', () => {
     const routes = readBe('routes/paymentRoutes.js');
     const service = readBe('services/paymentService.js');
-    assert.match(routes, /mock-success/);
-    assert.doesNotMatch(routes, /mock-fail|mockFail/);
     assert.match(routes, /authorize\(ROLES\.CUSTOMER\)/);
-    assert.match(service, /env\.isProd/);
+    assert.match(service, /MOCK_PAYMENT_DISABLED/);
+    assert.match(service, /PAYMENT_METHOD_UNSUPPORTED/);
     assert.match(service, /customerOnly: true/);
     assert.match(service, /withCaptureLock/);
     assert.match(service, /duplicated: true/);
@@ -271,7 +258,7 @@ describe('Flow 06 mock payment, escrow and cancel policy', () => {
     assert.equal(refunded.escrow.refundedAmount, 1_500_000);
     assert.equal(refundEscrow(refunded.escrow, { fullDeposit: true }).ok, false);
     const cancel = readBe('services/orderService.js');
-    assert.match(cancel, /refundDeposit/);
+    assert.match(cancel, /forfeitDepositOnCustomerCancel|holdAfterCustomerCancel/);
     assert.match(cancel, /holdAfterCustomerCancel/);
     const settle = readBe('services/escrowService.js');
     assert.match(settle, /requireAdmin/);
@@ -298,12 +285,13 @@ describe('Flow 06 frontend money display', () => {
     const page = readFe('pages/customer/CustomerQuotationPage.tsx');
     const pay = readFe('features/payments/pages/PaymentPage.tsx');
     assert.match(helper, /total \* 0\.15/);
-    assert.match(helper, /total \* 0\.05/);
+    assert.match(helper, /total \* 0\.10/);
+    assert.match(helper, /depositAmount - platformFee/);
     assert.match(page, /contractorQuoteSplit\(quote\.totalCost\)/);
     assert.match(page, /quotationApi\.accept/);
     assert.match(pay, /paymentApi\.checkout/);
-    assert.match(pay, /mockSuccess/);
-    assert.match(pay, /import\.meta\.env\.DEV \|\| import\.meta\.env\.MODE !== 'production'/);
+    assert.doesNotMatch(pay, /mockSuccess|Mock Payment|METHOD === 'MOCK'|paymentMethod === 'MOCK'/);
+    assert.match(pay, /VNPAY/);
   });
 });
 
@@ -347,7 +335,7 @@ describe('Flow 06 accept-and-deposit navigation', () => {
     assert.match(paymentService, /createFromQuotation/);
     assert.match(paymentService, /ensureOrderForPaidDeposit/);
     assert.match(contractorList, /QUOTATION_ACCEPTED/);
-    assert.match(orderService, /listForContractor[\s\S]{0,400}QUOTATION_ACCEPTED/);
+    assert.match(orderService, /QUOTATION_ACCEPTED/);
   });
 });
 

@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Camera, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from 'lucide-react';
-import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Camera, Eye, EyeOff, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Spinner } from '@/components/feedback/Spinner';
@@ -44,12 +42,12 @@ export function ProfilePage() {
 
   const applyUser = (next: User) => {
     if (token) setSession({ user: next, token });
-    setName(next.name);
-    setPhone(next.phone ?? '');
+    setName((curr) => curr || next.name);
+    setPhone((curr) => curr || (next.phone ?? ''));
   };
 
   const load = () => {
-    setLoading(true);
+    if (!user) setLoading(true);
     setError(null);
     api
       .get<ApiResponse<User>>('/user/profile')
@@ -63,7 +61,7 @@ export function ProfilePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) return <Spinner />;
+  if (loading && !user) return <Spinner />;
   if (error || !user) return <ErrorState body={error || undefined} onRetry={load} />;
 
   const save = async () => {
@@ -130,10 +128,21 @@ export function ProfilePage() {
 
   return (
     <PageTransition>
-      <PageHeader eyebrow={t('profile.eyebrow')} title={t('profile.title')} description={t('profile.desc')} />
-      <div className="grid items-start gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
-        <Card hover={false} className="overflow-hidden p-0">
-          <div className="h-24 bg-gradient-to-r from-navy-800 via-[#173b56] to-[#2d6171]" />
+      <div className="mb-6">
+        <span className="text-xs font-semibold uppercase tracking-wider text-copper-600">
+          {t('profile.eyebrow')}
+        </span>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-800 sm:text-3xl">
+          {t('profile.title')}
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {t('profile.desc')}
+        </p>
+      </div>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+          <div className="h-24 bg-navy-800" />
           <div className="px-5 pb-5">
             <div className="-mt-12 flex items-end justify-between">
               <button
@@ -142,13 +151,20 @@ export function ProfilePage() {
                 onClick={() => fileRef.current?.click()}
                 aria-label={t('profile.changeAvatar')}
               >
+                <input
+                  ref={fileRef}
+                  type="file"
+                  className="hidden"
+                  accept="image/*"
+                  onChange={(e) => void onAvatar(e.target.files?.[0])}
+                />
                 <Avatar
                   name={user.name}
                   src={mediaUrl(user.avatar)}
                   size="lg"
-                  className="h-24 w-24 border-4 border-white text-2xl shadow-md"
+                  className="h-24 w-24 border-4 border-white text-2xl shadow-xs"
                 />
-                <span className="absolute inset-1 grid place-items-center rounded-full bg-navy-900/0 text-white opacity-0 transition group-hover:bg-navy-900/45 group-hover:opacity-100 group-focus-visible:bg-navy-900/45 group-focus-visible:opacity-100">
+                <span className="absolute inset-1 grid place-items-center rounded-full bg-navy-900/0 text-white opacity-0 transition group-hover:bg-navy-900/50 group-hover:opacity-100 group-focus-visible:bg-navy-900/50 group-focus-visible:opacity-100">
                   <Camera className="h-6 w-6" />
                 </span>
               </button>
@@ -156,25 +172,27 @@ export function ProfilePage() {
                 {labeled(t, 'status', user.status)}
               </Badge>
             </div>
-            <p className="mt-3 text-xs font-semibold uppercase tracking-[0.16em] text-copper-500">{t('profile.avatar')}</p>
-            <h2 className="mt-1 break-words font-display text-2xl font-semibold text-navy-800">{user.name}</h2>
-            <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-ink-500">
-              <Mail className="h-4 w-4 shrink-0" />
+            <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-copper-600">{t('profile.avatar')}</p>
+            <h2 className="mt-1 break-words text-xl font-bold text-navy-800">{user.name}</h2>
+            <p className="mt-1 flex min-w-0 items-center gap-2 text-xs text-slate-500">
+              <Mail className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{user.email}</span>
             </p>
           </div>
-        </Card>
+        </div>
 
-        <div className="space-y-5">
-          <Card hover={false} className="md:p-6">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-copper-400/15 text-copper-600">
-                <UserRound className="h-5 w-5" />
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-copper-50 text-copper-600 border border-copper-200/50">
+                <UserRound className="h-4 w-4" />
               </span>
               <div>
-                <h2 className="font-display text-xl font-semibold text-navy-800">{t('profile.info')}</h2>
+                <h2 className="text-base font-bold text-navy-800">{t('profile.info')}</h2>
+                <p className="text-xs text-slate-500">{t('auth.personalInfoSub')}</p>
               </div>
             </div>
+
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <Input
                 id="name"
@@ -195,21 +213,25 @@ export function ProfilePage() {
               <Input id="email" label={t('profile.email')} value={user.email} disabled />
               <Input id="role" label={t('profile.role')} value={labeled(t, 'role', user.role)} disabled />
             </div>
-            <div className="mt-5 flex justify-end border-t border-navy-800/8 pt-4">
-              <Button loading={saving} onClick={() => void save()}>
+
+            <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
+              <Button variant="copper" loading={saving} onClick={() => void save()} className="shadow-xs text-xs font-semibold">
                 {t('profile.saveProfile')}
               </Button>
             </div>
-          </Card>
-          <Card hover={false} className="md:p-6">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-navy-800/5 text-navy-800">
-                <LockKeyhole className="h-5 w-5" />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-navy-800 border border-slate-200">
+                <LockKeyhole className="h-4 w-4" />
               </span>
               <div>
-                <h2 className="font-display text-xl font-semibold text-navy-800">{t('profile.password')}</h2>
+                <h2 className="text-base font-bold text-navy-800">{t('profile.password')}</h2>
+                <p className="text-xs text-slate-500">{t('auth.changePasswordSub')}</p>
               </div>
             </div>
+
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="relative">
                 <Input
@@ -223,10 +245,10 @@ export function ProfilePage() {
                 <button
                   type="button"
                   aria-label={showCurrentPassword ? t('profile.hidePassword') : t('profile.showPassword')}
-                  className="absolute right-3 top-[42px] text-ink-500 transition hover:text-navy-800"
+                  className="absolute right-3 top-[38px] text-slate-400 transition hover:text-navy-800"
                   onClick={() => setShowCurrentPassword((v) => !v)}
                 >
-                  {showCurrentPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
 
@@ -245,10 +267,10 @@ export function ProfilePage() {
                 <button
                   type="button"
                   aria-label={showNewPassword ? t('profile.hidePassword') : t('profile.showPassword')}
-                  className="absolute right-3 top-[42px] text-ink-500 transition hover:text-navy-800"
+                  className="absolute right-3 top-[38px] text-slate-400 transition hover:text-navy-800"
                   onClick={() => setShowNewPassword((v) => !v)}
                 >
-                  {showNewPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
 
@@ -270,16 +292,18 @@ export function ProfilePage() {
                 <button
                   type="button"
                   aria-label={showConfirmPassword ? t('profile.hidePassword') : t('profile.showPassword')}
-                  className="absolute right-3 top-[42px] text-ink-500 transition hover:text-navy-800"
+                  className="absolute right-3 top-[38px] text-slate-400 transition hover:text-navy-800"
                   onClick={() => setShowConfirmPassword((v) => !v)}
                 >
-                  {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
-            <div className="mt-5 flex justify-end border-t border-navy-800/8 pt-4">
+
+            <div className="mt-5 flex justify-end border-t border-slate-100 pt-4">
               <Button
-                className="disabled:bg-navy-800 disabled:text-paper-50 disabled:opacity-100"
+                variant="outline"
+                className="border-slate-200 text-xs font-semibold"
                 loading={pwdBusy}
                 disabled={
                   currentPassword.length < 8 ||
@@ -292,7 +316,7 @@ export function ProfilePage() {
                 {t('profile.updatePassword')}
               </Button>
             </div>
-          </Card>
+          </div>
         </div>
       </div>
     </PageTransition>

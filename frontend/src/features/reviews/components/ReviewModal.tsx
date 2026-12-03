@@ -11,7 +11,7 @@ export function ReviewModal({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   busy?: boolean;
-  onSubmit: (payload: { rating: number; comment: string }) => void;
+  onSubmit: (payload: { rating: number; comment: string; images?: string[] }) => void;
 }) {
   const { t } = useI18n();
   return (

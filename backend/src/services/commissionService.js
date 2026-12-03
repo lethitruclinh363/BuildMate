@@ -5,6 +5,7 @@ const { ApiError } = require('../utils/ApiError');
 const { notify, NOTIFICATION_TYPE } = require('./notificationService');
 const { writeAudit, AUDIT_ACTION } = require('./auditService');
 const { PLATFORM_FEE_RATE } = require('../utils/contractor-finance');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
 
 const PLATFORM_FEE_PERCENTAGE = PLATFORM_FEE_RATE * 100;
 
@@ -104,16 +105,122 @@ async function reverseForPayment(paymentId, tx) {
   return row;
 }
 
-async function earningsForContractor(contractorId) {
-  const rows = await Commission.find({ contractorId, status: COMMISSION_STATUS.POSTED }).sort({ createdAt: -1 });
-  const totalCommission = rows.reduce((sum, row) => sum + row.platformAmount, 0);
-  const netEarning = rows.reduce((sum, row) => sum + row.contractorAmount, 0);
-  const totalRevenue = rows.reduce((sum, row) => sum + row.platformAmount + row.contractorAmount, 0);
+async function earningsForContractor(contractorId, query = {}) {
+  const { Order, Payment } = require('../repositories/commerceAccess');
+  const escrowService = require('./escrowService');
+
+  const [allRows, completedJobsCount] = await Promise.all([
+    Commission.find({ contractorId }).sort({ createdAt: -1 }),
+    Order.countDocuments({ contractorId, status: 'CUSTOMER_ACCEPTED' }),
+  ]);
+
+  const orderPromises = allRows.map((r) => (r.orderId ? Order.findById(r.orderId) : null));
+  const paymentPromises = allRows.map((r) => (r.paymentId ? Payment.findById(r.paymentId) : null));
+  const [orders, payments] = await Promise.all([
+    Promise.all(orderPromises),
+    Promise.all(paymentPromises),
+  ]);
+
+  const orderMap = new Map();
+  for (const o of orders) {
+    if (o) orderMap.set(String(o._id || o.id), o);
+  }
+  const paymentMap = new Map();
+  for (const p of payments) {
+    if (p) paymentMap.set(String(p._id || p.id), p);
+  }
+
+  let totalCommission = 0;
+  let netEarning = 0;
+  let earningCompleted = 0;
+  let earningCompensation = 0;
+  let reversedEarning = 0;
+  let unpaidEarning = 0;
+  let paidOutEarning = 0;
+  let expectedNetEarning = 0;
+  const monthlyMap = new Map();
+
+  const allEnriched = [];
+
+  for (const row of allRows) {
+    const order = orderMap.get(String(row.orderId));
+    const payment = paymentMap.get(String(row.paymentId));
+    const { finance, escrow } = payment ? escrowService.financeOf(payment) : { finance: {}, escrow: {} };
+
+    const isCancelled = order?.status === 'CANCELLED' || escrow?.status === 'CANCELLED_SETTLED' || escrow?.cancelCase === 'CUSTOMER_AFTER_DEPOSIT';
+    const source = isCancelled ? 'CANCELLED' : 'COMPLETED';
+    const isReversed = row.status === COMMISSION_STATUS.REVERSED;
+    const quoteTotal = finance?.totalAmount || order?.amount || 0;
+    const expectedContractorAmount = !isReversed && Number.isFinite(Number(finance?.contractorHold))
+      ? roundVnd(finance.contractorHold)
+      : row.contractorAmount;
+    const isPaidOut = escrow?.payoutStatus === 'PAID';
+    const actualPaidAmount = isPaidOut
+      ? roundVnd(escrow?.payoutAmount || escrow?.releasedAmount || row.contractorAmount)
+      : 0;
+    const payoutAdjustment = !isReversed ? (expectedContractorAmount - row.contractorAmount) : 0;
+
+    if (!isReversed) {
+      totalCommission += row.platformAmount;
+      netEarning += row.contractorAmount;
+      expectedNetEarning += expectedContractorAmount;
+      const monthKey = new Date(row.createdAt || Date.now()).toISOString().slice(0, 7);
+      monthlyMap.set(monthKey, (monthlyMap.get(monthKey) || 0) + row.contractorAmount);
+      if (isCancelled) {
+        earningCompensation += row.contractorAmount;
+      } else {
+        earningCompleted += row.contractorAmount;
+      }
+
+      if (isPaidOut) {
+        paidOutEarning += actualPaidAmount;
+      } else {
+        unpaidEarning += row.contractorAmount;
+      }
+    } else {
+      reversedEarning += row.contractorAmount;
+    }
+
+    allEnriched.push({
+      ...row.toPublic(),
+      orderCode: order?.orderCode || null,
+      orderTitle: order?.title || null,
+      quoteTotal,
+      depositAmount: finance?.depositAmount || (row.platformAmount + row.contractorAmount),
+      expectedContractorAmount,
+      actualPaidAmount,
+      payoutAdjustment,
+      source,
+      payoutStatus: escrow?.payoutStatus || (isReversed ? 'NONE' : 'PENDING'),
+      mockRefund: Boolean(payment?.metadata?.mockRefund || escrow?.mockRefund),
+    });
+  }
+
+  const activeTransactions = allEnriched.filter((r) => r.status === COMMISSION_STATUS.POSTED);
+  const totalRevenue = totalCommission + netEarning;
+  const monthlyBreakdown = [...monthlyMap.entries()].map(([label, value]) => ({ label, value }));
+
+  const { page, limit, skip } = parsePagination(query);
+  const total = allEnriched.length;
+  const paginatedAllTransactions = allEnriched.slice(skip, skip + limit);
+  const pagination = buildPaginationMeta(total, page, limit);
+
   return {
     totalRevenue,
     totalCommission,
     netEarning,
-    transactions: rows.map((row) => row.toPublic()),
+    expectedNetEarning,
+    earningCompleted,
+    earningCompensation,
+    reversedEarning,
+    unpaidEarning,
+    paidOutEarning,
+    completedJobsCount,
+    monthlyBreakdown,
+    transactions: activeTransactions,
+    allTransactions: query.page || query.limit ? paginatedAllTransactions : allEnriched,
+    items: paginatedAllTransactions,
+    pagination,
   };
 }
 

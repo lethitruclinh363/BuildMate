@@ -9,6 +9,7 @@ const { Order, Payment, Commission, Review, Complaint } = require('../repositori
 const { Store } = require('../repositories/partnerAccess');
 const { roundVnd } = require('../utils/contractor-finance');
 const { buildAdminSeries } = require('../utils/admin-analytics-series');
+const { prisma } = require('../config/prisma');
 
 const TTL_MS = 60 * 1000;
 let cache = { at: 0, data: null };
@@ -130,7 +131,27 @@ async function computeAnalytics() {
     }
   }
 
-  const materialCompleted = 0;
+  let matStats = { total: 0, completed: 0, cancelled: 0 };
+  try {
+    const matRows = await prisma.$queryRawUnsafe(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed,
+        COUNT(*) FILTER (WHERE status = 'CANCELLED')::int AS cancelled
+      FROM material_requirement_lists mrl
+      WHERE mrl.status IN ('CONFIRMED', 'DELIVERED', 'COMPLETED')
+         OR (mrl.status = 'CANCELLED' AND (mrl.confirmed_at IS NOT NULL OR EXISTS (SELECT 1 FROM material_quotes mq WHERE mq.list_id = mrl.id AND mq.status = 'ACCEPTED')))
+    `);
+    if (matRows[0]) {
+      matStats = {
+        total: Number(matRows[0].total) || 0,
+        completed: Number(matRows[0].completed) || 0,
+        cancelled: Number(matRows[0].cancelled) || 0,
+      };
+    }
+  } catch (_err) {}
+
+  const materialCompleted = matStats.completed;
   const gmv = roundVnd(ledger.acceptedQuoteTotal || 0);
   const series = buildAdminSeries(new Date(), {
     orders: allOrders,
@@ -160,8 +181,12 @@ async function computeAnalytics() {
       completed: completedOrders,
       cancelled: cancelledOrders,
       inProgress: Math.max(totalOrders - completedOrders - cancelledOrders, 0),
-      materialTotal: 0,
-      materialCompleted,
+      repairTotal: totalOrders,
+      repairCompleted: completedOrders,
+      repairCancelled: cancelledOrders,
+      materialTotal: matStats.total,
+      materialCompleted: matStats.completed,
+      materialCancelled: matStats.cancelled,
       byStatus,
     },
     finance: {

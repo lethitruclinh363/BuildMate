@@ -63,14 +63,31 @@ function attachChatHandlers(socket) {
     }
   });
 
-  socket.on('typing', (payload) => {
+  socket.on('typing', async (payload) => {
     const roomId = payload?.roomId;
     if (!roomId) return;
     if (!socket.rooms.has(`room:${roomId}`) && !socket.rooms.has(`room:${String(roomId)}`)) return;
+    let senderName = socket.user.name;
+    if (socket.user.role === 'CONTRACTOR' || socket.user.role === 'MATERIAL_STORE_OWNER') {
+      try {
+        const { ContractorProfile, Store } = require('../repositories/partnerAccess');
+        const [p, s] = await Promise.all([
+          ContractorProfile.findOne({ userId }),
+          Store.findOne({ contractorId: userId }),
+        ]);
+        if (socket.user.role === 'MATERIAL_STORE_OWNER') {
+          senderName = s?.name || p?.businessName || socket.user.name;
+        } else {
+          senderName = p?.businessName || s?.name || socket.user.name;
+        }
+      } catch {
+        senderName = socket.user.name;
+      }
+    }
     emitToRoom(roomId, 'typing', {
       roomId: String(roomId),
       userId,
-      name: socket.user.name,
+      name: senderName,
       isTyping: Boolean(payload?.isTyping),
     });
   });

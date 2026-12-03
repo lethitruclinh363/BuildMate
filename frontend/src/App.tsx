@@ -44,12 +44,24 @@ const StoreCategoriesPage = lazy(() =>
   import('@/pages/store/StoreCategoriesPage').then((m) => ({ default: m.StoreCategoriesPage }))
 );
 const StoreReviewsPage = lazy(() => import('@/pages/store/StoreReviewsPage').then((m) => ({ default: m.StoreReviewsPage })));
+const PartnerCustomersPage = lazy(() =>
+  import('@/features/customers/PartnerCustomersPage').then((m) => ({ default: m.PartnerCustomersPage }))
+);
+const PartnerCustomerDetailPage = lazy(() =>
+  import('@/features/customers/PartnerCustomerDetailPage').then((m) => ({ default: m.PartnerCustomerDetailPage }))
+);
 const PaymentPage = lazy(() => import('@/features/payments/pages/PaymentPage').then((m) => ({ default: m.PaymentPage })));
+const VnPayReturnPage = lazy(() =>
+  import('@/features/payments/pages/VnPayReturnPage').then((m) => ({ default: m.VnPayReturnPage }))
+);
 const CustomerReviewsPage = lazy(() =>
   import('@/features/reviews/pages/CustomerReviewsPage').then((m) => ({ default: m.CustomerReviewsPage }))
 );
 const CustomerReviewPage = lazy(() =>
   import('@/features/reviews/pages/CustomerReviewPage').then((m) => ({ default: m.CustomerReviewPage }))
+);
+const CustomerMaterialReviewPage = lazy(() =>
+  import('@/features/reviews/pages/CustomerMaterialReviewPage').then((m) => ({ default: m.CustomerMaterialReviewPage }))
 );
 const ContractorReviewsPage = lazy(() =>
   import('@/features/reviews/pages/ContractorReviewsPage').then((m) => ({ default: m.ContractorReviewsPage }))
@@ -57,6 +69,9 @@ const ContractorReviewsPage = lazy(() =>
 
 const CustomerComplaintsPage = lazy(() =>
   import('@/features/complaints/pages/CustomerComplaintsPage').then((m) => ({ default: m.CustomerComplaintsPage }))
+);
+const CustomerComplaintDetailPage = lazy(() =>
+  import('@/features/complaints/pages/CustomerComplaintDetailPage').then((m) => ({ default: m.CustomerComplaintDetailPage }))
 );
 const CustomerComplaintPage = lazy(() =>
   import('@/features/complaints/pages/CustomerComplaintPage').then((m) => ({ default: m.CustomerComplaintPage }))
@@ -168,15 +183,18 @@ export function App() {
                   <Route path="/customer/orders/:id/review" element={<CustomerReviewPage />} />
                   <Route path="/customer/orders/:id/complaint" element={<CustomerComplaintPage />} />
                   <Route path="/customer/orders/:id" element={<CustomerOrderDetailPage />} />
+                  <Route path="/customer/payment/vnpay-return" element={<VnPayReturnPage />} />
                   <Route path="/customer/payment/:orderId" element={<PaymentPage />} />
                   <Route path="/customer/reviews" element={<CustomerReviewsPage />} />
                   <Route path="/customer/complaints" element={<CustomerComplaintsPage />} />
+                  <Route path="/customer/complaints/:id" element={<CustomerComplaintDetailPage />} />
                   <Route path="/customer/notifications" element={<NotificationsPage />} />
                   <Route path="/customer/profile" element={<ProfilePage />} />
                   <Route path="/material-checkout" element={<Navigate to="/customer/material-lists" replace />} />
                   <Route path="/customer/material-orders" element={<Navigate to="/customer/material-lists" replace />} />
                   <Route path="/customer/material-orders/:id" element={<Navigate to="/customer/material-lists" replace />} />
                   <Route path="/customer/material-lists" element={<CustomerMaterialListsPage />} />
+                  <Route path="/customer/material-lists/:id/review" element={<CustomerMaterialReviewPage />} />
                   <Route path="/customer/material-lists/:listId" element={<CustomerMaterialListPage />} />
                 </Route>
               </Route>
@@ -188,6 +206,8 @@ export function App() {
                   <Route path="/contractor/services" element={<ContractorServicesPage />} />
                   <Route path="/contractor/requests" element={<ContractorRequestsPage />} />
                   <Route path="/contractor/requests/:id" element={<ContractorRequestDetailPage />} />
+                  <Route path="/contractor/customers" element={<PartnerCustomersPage mode="contractor" />} />
+                  <Route path="/contractor/customers/:customerId" element={<PartnerCustomerDetailPage mode="contractor" />} />
                   <Route path="/contractor/orders" element={<ContractorOrdersPage />} />
                   <Route path="/contractor/orders/:id" element={<ContractorOrderDetailPage />} />
                   <Route path="/contractor/earnings" element={<ContractorEarningsPage />} />
@@ -219,6 +239,8 @@ export function App() {
                   <Route path="/store/orders/:id" element={<Navigate to="/store/material-requests" replace />} />
                   <Route path="/store/material-requests" element={<StoreMaterialRequestsPage />} />
                   <Route path="/store/material-requests/:id" element={<StoreMaterialRequestDetailPage />} />
+                  <Route path="/store/customers" element={<PartnerCustomersPage mode="store" />} />
+                  <Route path="/store/customers/:customerId" element={<PartnerCustomerDetailPage mode="store" />} />
                   <Route path="/store/earnings" element={<Navigate to="/store/dashboard" replace />} />
                   <Route path="/store/reviews" element={<StoreReviewsPage />} />
                   <Route path="/store/reputation" element={<Navigate to="/store/dashboard" replace />} />

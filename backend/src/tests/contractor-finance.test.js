@@ -27,16 +27,36 @@ const {
 } = require('../utils/contractor-finance');
 
 describe('contractor finance snapshot (TC02-TC04, TC16)', () => {
-  it('splits 10_000_000 into 15% deposit, 10% fee, 5% hold, 85% remaining', () => {
+  it('splits 10_000_000 into 15% deposit, 10% fee, 5% of total order hold, 85% remaining', () => {
     const snap = snapshotContractorQuote(10_000_000);
     assert.equal(snap.ok, true);
     assert.equal(snap.depositAmount, 1_500_000);
     assert.equal(snap.platformFee, 1_000_000);
-    assert.equal(snap.contractorHold, 500_000);
+    assert.equal(snap.contractorHold, 500_000); // 5% of 10,000,000 order total (15% deposit - 10% platform fee)
     assert.equal(snap.remainingAmount, 8_500_000);
     assert.equal(snap.contractorTotalEarning, 9_000_000);
     assert.equal(snap.depositAmount + snap.remainingAmount, snap.totalAmount);
-    assert.equal(snap.platformFee + snap.contractorHold, snap.depositAmount);
+    assert.equal(snap.contractorHold, snap.depositAmount - snap.platformFee);
+  });
+
+  it('verifies the mandatory contractor hold release test cases (5% of total order value)', () => {
+    const cases = [
+      { total: 315_000, expectedDeposit: 47_250, expectedPlatform: 31_500, expectedHold: 15_750, expectedRemaining: 267_750, expectedEarning: 283_500 },
+      { total: 520_000, expectedDeposit: 78_000, expectedPlatform: 52_000, expectedHold: 26_000, expectedRemaining: 442_000, expectedEarning: 468_000 },
+      { total: 1_000_000, expectedDeposit: 150_000, expectedPlatform: 100_000, expectedHold: 50_000, expectedRemaining: 850_000, expectedEarning: 900_000 },
+      { total: 2_000_000, expectedDeposit: 300_000, expectedPlatform: 200_000, expectedHold: 100_000, expectedRemaining: 1_700_000, expectedEarning: 1_800_000 },
+      { total: 5_000_000, expectedDeposit: 750_000, expectedPlatform: 500_000, expectedHold: 250_000, expectedRemaining: 4_250_000, expectedEarning: 4_500_000 },
+    ];
+    for (const c of cases) {
+      const snap = snapshotContractorQuote(c.total);
+      assert.equal(snap.ok, true);
+      assert.equal(snap.depositAmount, c.expectedDeposit, `Deposit mismatch for ${c.total}`);
+      assert.equal(snap.platformFee, c.expectedPlatform, `Platform fee mismatch for ${c.total}`);
+      assert.equal(snap.contractorHold, c.expectedHold, `Hold mismatch for ${c.total}`);
+      assert.equal(snap.remainingAmount, c.expectedRemaining, `Remaining mismatch for ${c.total}`);
+      assert.equal(snap.contractorTotalEarning, c.expectedEarning, `Total earning mismatch for ${c.total}`);
+      assert.notEqual(snap.contractorHold, Math.round(c.expectedDeposit * 0.05), 'Must NOT be 5% of deposit');
+    }
   });
 
   it('does not treat remaining 85% as platform revenue', () => {
@@ -50,9 +70,9 @@ describe('contractor finance snapshot (TC02-TC04, TC16)', () => {
       const snap = snapshotContractorQuote(total);
       assert.equal(snap.ok, identitiesHold(snap));
       assert.equal(snap.ok, true);
-      assert.equal(snap.depositAmount, snap.platformFee + snap.contractorHold);
       assert.equal(snap.totalAmount, snap.depositAmount + snap.remainingAmount);
       assert.equal(snap.contractorTotalEarning, snap.remainingAmount + snap.contractorHold);
+      assert.equal(snap.contractorHold, snap.depositAmount - snap.platformFee);
     }
   });
 });

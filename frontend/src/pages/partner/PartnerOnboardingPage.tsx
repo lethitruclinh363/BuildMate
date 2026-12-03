@@ -131,7 +131,7 @@ export default function PartnerOnboardingPage() {
   const { currentUser, logout, refreshUser } = useAuth();
   const { t, locale } = useI18n();
   const pushToast = useToastStore((s) => s.push);
-  const storeOwner = currentUser?.role === 'MATERIAL_STORE_OWNER';
+  const storeOwner = currentUser?.role === 'MATERIAL_STORE_OWNER' || (currentUser?.role as string) === 'STORE';
   const partnerApi = storeOwner ? materialStoreApi : contractorApi;
 
   const [step, setStep] = useState(0);
@@ -268,7 +268,7 @@ export default function PartnerOnboardingPage() {
         const nav = readPartnerNav(currentUser.id);
         const restored = restoreOnboardingStep(nav?.onboardingStep, local?.step, initialCompleted);
         setStep(restored);
-        setWizardOpen(nav?.wizardOpen === true && restored === 4);
+        setWizardOpen(!storeOwner && nav?.wizardOpen === true && restored === 4);
       })
       .catch((err) => {
         if (!cancelled) setError(getApiErrorMessage(err));
@@ -329,7 +329,7 @@ export default function PartnerOnboardingPage() {
   const documents = profile?.documents || [];
   const portfolioDocs = documents.filter((doc) => doc.type === 'PORTFOLIO' || doc.type === 'STORE_IMAGE');
   const requiredDocs: DocumentType[] = storeOwner
-    ? ['CCCD_FRONT', 'CCCD_BACK', 'BUSINESS_LICENSE']
+    ? ['BUSINESS_LICENSE']
     : ['CCCD_FRONT', 'CCCD_BACK', 'BUSINESS_LICENSE', 'CERTIFICATE'];
   const docByType = (type: DocumentType) => documents.find((doc) => doc.type === type);
   const cccdFrontOk = Boolean(docByType('CCCD_FRONT'));
@@ -367,7 +367,9 @@ export default function PartnerOnboardingPage() {
   const coordsOk = hasCoordinates(draft.lat, draft.lng);
   const locationConfirmedOk = draft.locationConfirmed === true;
   const locationStepOk = addressOk && cityOk && coordsOk && locationConfirmedOk;
-  const verifyOk = requiredDocs.every((type) => documents.some((doc) => doc.type === type)) && ekyc?.status === 'SUBMITTED';
+  const verifyOk = storeOwner
+    ? licenseOk
+    : requiredDocs.every((type) => documents.some((doc) => doc.type === type)) && ekyc?.status === 'SUBMITTED';
   const dataValid = useMemo(
     () => [
       storeOwner ? nameOk && aboutOk && hoursOk : crewOk,
@@ -386,7 +388,7 @@ export default function PartnerOnboardingPage() {
   }, [completed, settled]);
 
   useEffect(() => {
-    if (!currentUser?.id) return undefined;
+    if (!currentUser?.id || storeOwner) return undefined;
     let cancelled = false;
     ekycApi.current()
       .then((row) => {
@@ -398,7 +400,7 @@ export default function PartnerOnboardingPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.id, ekycNonce]);
+  }, [currentUser?.id, ekycNonce, storeOwner]);
 
   useEffect(() => {
     if (!ready || !profile) return;
@@ -498,11 +500,15 @@ export default function PartnerOnboardingPage() {
     if (step === 3 && !cityOk) return t('auth.onboardCityRequired');
     if (step === 3 && !coordsOk) return t('auth.onboardCoordsRequired');
     if (step === 3 && !locationConfirmedOk) return t('auth.onboardLocationConfirmRequired');
-    if (step === 4 && ekyc?.status !== 'SUBMITTED') return t('ekyc.needSubmit');
-    if (step === 4 && !cccdFrontOk) return t('auth.onboardCccdFrontRequired');
-    if (step === 4 && !cccdBackOk) return t('auth.onboardCccdBackRequired');
-    if (step === 4 && !licenseOk) return t('auth.onboardLicenseRequired');
-    if (step === 4 && !storeOwner && !certificateOk) return t('auth.onboardCertificateRequired');
+    if (step === 4 && storeOwner) {
+      if (!licenseOk) return t('auth.onboardLicenseRequired');
+    } else if (step === 4) {
+      if (ekyc?.status !== 'SUBMITTED') return t('ekyc.needSubmit');
+      if (!cccdFrontOk) return t('auth.onboardCccdFrontRequired');
+      if (!cccdBackOk) return t('auth.onboardCccdBackRequired');
+      if (!licenseOk) return t('auth.onboardLicenseRequired');
+      if (!certificateOk) return t('auth.onboardCertificateRequired');
+    }
     if (step === 5 && !settled.slice(0, 5).every(Boolean)) return t('auth.onboardFinishSteps');
     if (step === 5 && !agreed) return t('auth.onboardTermsRequired');
     if (step === 5 && !accurate) return t('auth.onboardAccurateRequired');
@@ -576,11 +582,15 @@ export default function PartnerOnboardingPage() {
                     ? 'onboard-city'
                     : 'onboard-confirm-location'
                 : index === 4
-                  ? ekyc?.status !== 'SUBMITTED'
-                    ? 'onboard-ekyc'
-                    : !licenseOk
+                  ? storeOwner
+                    ? !licenseOk
                       ? 'onboard-license'
                       : 'onboard-certificate'
+                    : ekyc?.status !== 'SUBMITTED'
+                      ? 'onboard-ekyc'
+                      : !licenseOk
+                        ? 'onboard-license'
+                        : 'onboard-certificate'
                   : !agreed
                     ? 'onboard-terms'
                     : 'onboard-accurate';
@@ -1115,20 +1125,22 @@ export default function PartnerOnboardingPage() {
 
               {step === 4 ? (
                 <div id="onboard-docs" tabIndex={-1} className="mt-5 space-y-6">
-                  <section className="space-y-3">
-                    <h3 className="text-sm font-semibold text-navy-800">{t('docType.ID_CARD')}</h3>
-                    <div id="onboard-ekyc" tabIndex={-1} className="space-y-3 rounded-2xl border border-navy-800/10 p-4">
-                      <p className="text-sm text-ink-500">{t('ekyc.intro')}</p>
-                      <p className="text-sm font-semibold text-navy-800">
-                        {t('ekyc.statusLabel')}: {t(`ekyc.aiStatus.${ekyc?.status || 'NOT_STARTED'}`)}
-                      </p>
-                      {ekyc?.retakeReason ? <p className="text-sm text-navy-800">{ekyc.retakeReason}</p> : null}
-                      {touched.documents && ekyc?.status !== 'SUBMITTED' ? <p className="text-xs text-red-600">{t('ekyc.needSubmit')}</p> : null}
-                      <button type="button" className="rounded-full bg-navy-800 px-4 py-2 text-sm font-semibold text-white" onClick={() => setWizardOpen(true)}>
-                        {t('ekyc.open')}
-                      </button>
-                    </div>
-                  </section>
+                  {!storeOwner ? (
+                    <section className="space-y-3">
+                      <h3 className="text-sm font-semibold text-navy-800">{t('docType.ID_CARD')}</h3>
+                      <div id="onboard-ekyc" tabIndex={-1} className="space-y-3 rounded-2xl border border-navy-800/10 p-4">
+                        <p className="text-sm text-ink-500">{t('ekyc.intro')}</p>
+                        <p className="text-sm font-semibold text-navy-800">
+                          {t('ekyc.statusLabel')}: {t(`ekyc.aiStatus.${ekyc?.status || 'NOT_STARTED'}`)}
+                        </p>
+                        {ekyc?.retakeReason ? <p className="text-sm text-navy-800">{ekyc.retakeReason}</p> : null}
+                        {touched.documents && ekyc?.status !== 'SUBMITTED' ? <p className="text-xs text-red-600">{t('ekyc.needSubmit')}</p> : null}
+                        <button type="button" className="rounded-full bg-navy-800 px-4 py-2 text-sm font-semibold text-white" onClick={() => setWizardOpen(true)}>
+                          {t('ekyc.open')}
+                        </button>
+                      </div>
+                    </section>
+                  ) : null}
                   <section className="space-y-3">
                     <h3 className="text-sm font-semibold text-navy-800">{t('docType.BUSINESS_LICENSE')}</h3>
                     <VerifySlot
@@ -1279,7 +1291,7 @@ export default function PartnerOnboardingPage() {
             </section>
           </div>
       </main>
-      {wizardOpen ? (
+      {wizardOpen && !storeOwner ? (
         <ContractorEkycWizard
           t={t}
           userId={currentUser?.id || ''}

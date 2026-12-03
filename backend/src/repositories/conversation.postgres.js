@@ -78,16 +78,20 @@ function sortRows(rows, spec) {
 }
 
 function chain(loader) {
-  const state = { sort: null, lean: false, limit: null };
+  const state = { sort: null, lean: false, limit: null, skip: 0, pagedByDb: false, sortedByDb: false };
   const exec = async () => {
     let rows = await loader(state);
-    if (state.sort) rows = sortRows(rows, state.sort);
-    if (state.limit != null) rows = rows.slice(0, state.limit);
+    if (state.sort && !state.sortedByDb) rows = sortRows(rows, state.sort);
+    if (!state.pagedByDb) {
+      if (state.skip) rows = rows.slice(state.skip);
+      if (state.limit != null) rows = rows.slice(0, state.limit);
+    }
     if (state.lean) rows = rows.map((row) => (row.toPlain ? row.toPlain() : row));
     return rows;
   };
   const query = {
     sort(value) { state.sort = value; return query; },
+    skip(value) { state.skip = Math.max(0, Number(value) || 0); return query; },
     limit(value) { state.limit = Number(value); return query; },
     select() { return query; },
     lean() { state.lean = true; return query; },
@@ -154,6 +158,8 @@ class PgRequest {
       id: this._id,
       customerId: legacyOf(this.customerId),
       contractorId: legacyOf(this.contractorId),
+      customerPgId: this.customerPgId ? String(this.customerPgId) : '',
+      contractorPgId: this.contractorPgId ? String(this.contractorPgId) : '',
       storeId: this.storeId ? legacyOf(this.storeId) : null,
       category: this.category,
       serviceName: this.serviceName || '',
@@ -196,6 +202,8 @@ class PgRoom {
       id: this._id,
       customerId: legacyOf(this.customerId),
       contractorId: legacyOf(this.contractorId),
+      customerPgId: this.customerPgId ? String(this.customerPgId) : '',
+      contractorPgId: this.contractorPgId ? String(this.contractorPgId) : '',
       requestId: this.requestId ? legacyOf(this.requestId) : '',
       storeId: this.storeId ? legacyOf(this.storeId) : '',
       roomKind: this.roomKind || 'CUSTOMER_CONTRACTOR',
@@ -268,6 +276,8 @@ class PgQuote {
       requestId: legacyOf(this.requestId),
       customerId: legacyOf(this.customerId),
       contractorId: legacyOf(this.contractorId),
+      customerPgId: this.customerPgId ? String(this.customerPgId) : '',
+      contractorPgId: this.contractorPgId ? String(this.contractorPgId) : '',
       roomId: this.roomId ? legacyOf(this.roomId) : null,
       items: this.items.map((item) => ({
         type: item.type,
@@ -317,8 +327,10 @@ function requestFromRow(row) {
     pgId: row.id,
     locationPgId: row.location_id,
     _id: row.legacy_mongo_id || String(row.id),
-    customerId: row.users_repair_requests_customer_user_idTousers?.legacy_mongo_id || '',
-    contractorId: row.users_repair_requests_contractor_user_idTousers?.legacy_mongo_id || '',
+    customerId: row.users_repair_requests_customer_user_idTousers?.legacy_mongo_id || (row.customer_user_id ? String(row.customer_user_id) : ''),
+    contractorId: row.users_repair_requests_contractor_user_idTousers?.legacy_mongo_id || (row.contractor_user_id ? String(row.contractor_user_id) : ''),
+    customerPgId: row.customer_user_id ? String(row.customer_user_id) : '',
+    contractorPgId: row.contractor_user_id ? String(row.contractor_user_id) : '',
     storeId: row.stores?.legacy_mongo_id || null,
     category: row.category_snapshot || '',
     serviceName: row.service_name_snapshot || '',
@@ -348,10 +360,12 @@ function roomFromRow(row) {
   return new PgRoom({
     pgId: row.id,
     _id: row.legacy_mongo_id || String(row.id),
-    customerId: row.users_chat_rooms_customer_user_idTousers?.legacy_mongo_id || '',
-    contractorId: row.users_chat_rooms_contractor_user_idTousers?.legacy_mongo_id || '',
+    customerId: row.users_chat_rooms_customer_user_idTousers?.legacy_mongo_id || (row.customer_user_id ? String(row.customer_user_id) : ''),
+    contractorId: row.users_chat_rooms_contractor_user_idTousers?.legacy_mongo_id || (row.contractor_user_id ? String(row.contractor_user_id) : ''),
+    customerPgId: row.customer_user_id ? String(row.customer_user_id) : '',
+    contractorPgId: row.contractor_user_id ? String(row.contractor_user_id) : '',
     requestId: row.repair_requests?.legacy_mongo_id || '',
-    storeId: row.store?.legacy_mongo_id || '',
+    storeId: row.store?.legacy_mongo_id || (row.store_id ? String(row.store_id) : ''),
     roomKind: row.room_kind || 'CUSTOMER_CONTRACTOR',
     storeName: row.store?.name || '',
     storeAvatar: row.store?.avatar_url || row.store?.logo_url || '',
@@ -403,8 +417,10 @@ function quoteFromRow(row) {
     pgId: row.id,
     _id: row.legacy_mongo_id || String(row.id),
     requestId: row.repair_requests?.legacy_mongo_id || '',
-    customerId: row.users_quotations_customer_user_idTousers?.legacy_mongo_id || '',
-    contractorId: row.users_quotations_contractor_user_idTousers?.legacy_mongo_id || '',
+    customerId: row.users_quotations_customer_user_idTousers?.legacy_mongo_id || (row.customer_user_id ? String(row.customer_user_id) : ''),
+    contractorId: row.users_quotations_contractor_user_idTousers?.legacy_mongo_id || (row.contractor_user_id ? String(row.contractor_user_id) : ''),
+    customerPgId: row.customer_user_id ? String(row.customer_user_id) : '',
+    contractorPgId: row.contractor_user_id ? String(row.contractor_user_id) : '',
     roomId: row.chat_rooms?.legacy_mongo_id || null,
     items: [...(row.quotation_items || [])].sort((a, b) => a.sort_order - b.sort_order).map((item) => ({
       type: item.item_type,
@@ -637,9 +653,16 @@ async function persistQuote(doc, tx) {
 }
 
 function idFilter(value, relation) {
-  const id = legacyClause(value);
-  if (id == null) return null;
-  return relation ? { [relation]: { legacy_mongo_id: id } } : { legacy_mongo_id: id };
+  const raw = legacyClause(value);
+  if (raw == null) return null;
+  if (typeof raw === 'string') {
+    const isDigits = /^\d+$/.test(raw);
+    const clause = isDigits
+      ? { OR: [{ id: BigInt(raw) }, { legacy_mongo_id: raw }] }
+      : { legacy_mongo_id: raw };
+    return relation ? { [relation]: clause } : clause;
+  }
+  return relation ? { [relation]: { legacy_mongo_id: raw } } : { legacy_mongo_id: raw };
 }
 
 function requestWhere(filter) {
@@ -774,7 +797,13 @@ function model(loader, Factory, scope) {
   async function rowsFor(filter, state) {
     if (scope) {
       const where = scope.where(filter);
-      if (where) return scope.rows(where, state);
+      if (where) {
+        if (state) {
+          state.pagedByDb = true;
+          state.sortedByDb = true;
+        }
+        return scope.rows(where, state);
+      }
     }
     return (await loader()).filter((row) => matches(row, filter));
   }
@@ -869,6 +898,8 @@ const requestModel = model(allRequests, PgRequest, {
     where,
     include: requestInclude,
     orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : state?.sort?.createdAt > 0 ? { created_at: 'asc' } : undefined,
+    skip: state?.skip > 0 ? state.skip : undefined,
+    take: state?.limit > 0 ? state.limit : undefined,
   }).then((rows) => rows.map(requestFromRow)),
   count: (where) => prisma.repair_requests.count({ where }),
 });

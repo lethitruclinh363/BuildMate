@@ -36,6 +36,7 @@ const storeController = require('../controllers/storeController');
 const serviceController = require('../controllers/serviceController');
 const paymentController = require('../controllers/paymentController');
 const locationChangeController = require('../controllers/locationChange.controller');
+const partnerCustomerController = require('../controllers/partnerCustomer.controller');
 
 const router = express.Router();
 const contractorOnly = [authenticate, authorize(ROLES.CONTRACTOR), loadContractorProfile];
@@ -169,5 +170,8 @@ router.post('/services/register', ...catalogWrite, validate(registerServiceSchem
 router.patch('/services/:id/availability', ...catalogWrite, validate(offeringAvailabilitySchema), serviceController.setAvailability);
 router.patch('/services/:id', ...catalogWrite, validate(offeringUpdateSchema), serviceController.update);
 router.delete('/services/:id', ...catalogWrite, serviceController.remove);
+
+router.get('/customers', ...contractorOnly, partnerCustomerController.listContractorCustomers);
+router.get('/customers/:customerId', ...contractorOnly, partnerCustomerController.getContractorCustomerDetail);
 
 module.exports = router;

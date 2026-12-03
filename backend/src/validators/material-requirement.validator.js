@@ -40,14 +40,20 @@ const directRequestSchema = z.object({
 
 const quoteItemSchema = z.object({
   itemId: z.string().min(1).max(40),
-  unitPrice: finiteNumber().min(0).max(1000000000),
-  availableQty: finiteNumber().min(0).max(1000000),
+  unitPrice: finiteNumber()
+    .gt(0, 'Vui lòng nhập đơn giá lớn hơn 0')
+    .max(1000000000, 'Đơn giá vượt quá giới hạn'),
+  availableQty: finiteNumber()
+    .gt(0, 'Vui lòng nhập số lượng hợp lệ')
+    .max(1000000, 'Số lượng vượt quá giới hạn')
+    .refine((value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-8, 'Số lượng tối đa 3 chữ số thập phân'),
   note: z.string().trim().max(500).optional().or(z.literal('')),
 });
 
 const createQuoteSchema = z.object({
-  items: z.array(quoteItemSchema).min(1),
-  deliveryFee: finiteNumber().min(0).max(100000000).optional(),
+  items: z.array(quoteItemSchema).min(1, 'Báo giá phải có ít nhất một vật liệu hợp lệ'),
+  deliveryFee: finiteNumber().min(0, 'Phí giao hàng không được nhỏ hơn 0').max(100000000).optional(),
+  distanceKm: finiteNumber().min(0, 'Khoảng cách giao hàng không được nhỏ hơn 0').max(500).optional(),
   note: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 

@@ -73,12 +73,10 @@ async function syncOwnerStore(ownerId, lockedType, fields) {
   if (!store) {
     store = await Store.create({ contractorId: ownerId, ...patch });
   } else {
-    if (!store.publicSeeded) {
-      store.name = patch.name || store.name;
-      store.address = patch.address || store.address;
-      store.city = patch.city;
-      store.description = patch.description;
-    }
+    store.name = patch.name || store.name;
+    if (patch.address) store.address = patch.address;
+    if (patch.city) store.city = patch.city;
+    if (patch.description) store.description = patch.description;
     store.storeType = lockedType;
     store.status = patch.status;
     store.verified = patch.verified;

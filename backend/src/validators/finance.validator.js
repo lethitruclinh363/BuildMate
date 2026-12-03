@@ -4,9 +4,11 @@ const { COMPLAINT_STATUS } = require('../models/Complaint');
 const { REVIEW_TARGET } = require('../models/Review');
 
 const checkoutSchema = z.object({
-  method: z.enum(['MOCK', 'COD', 'BANK_TRANSFER']).optional(),
+  method: z.enum(['VNPAY']).optional(),
   termsAccepted: z.boolean().optional(),
   termsVersion: z.string().max(80).optional(),
+  ipAddr: z.string().max(50).optional(),
+  returnUrl: z.string().max(500).optional(),
 });
 
 const refundSchema = z.object({
@@ -31,13 +33,17 @@ const reviewListQuerySchema = z.object({
 });
 
 const reviewSchema = z.object({
-  orderId: z.string().min(8),
-  targetUserId: z.string().min(8),
+  orderId: z.string().min(1).optional(),
+  materialRequirementId: z.string().min(1).optional(),
+  targetUserId: z.string().min(1).optional(),
   targetType: z.enum(Object.values(REVIEW_TARGET)).optional(),
   rating: finiteNumber().int().min(1).max(5),
-  comment: z.string().trim().max(1000).optional().or(z.literal('')),
-  images: z.array(z.string()).max(4).optional(),
-});
+  comment: z.string().trim().max(1000).optional().default(''),
+  images: z.array(z.string()).max(5).optional(),
+}).refine(
+  (data) => Boolean(data.orderId || data.materialRequirementId),
+  { message: 'Either orderId or materialRequirementId is required', path: ['orderId'] }
+);
 
 const complaintSchema = z.object({
   orderId: z.string().min(8),
@@ -50,6 +56,8 @@ const complaintSchema = z.object({
 const complaintPatchSchema = z.object({
   status: z.enum(Object.values(COMPLAINT_STATUS)),
   adminNote: z.string().trim().max(2000).optional().or(z.literal('')),
+  decision: z.string().trim().max(50).optional(),
+  outcome: z.string().trim().max(50).optional(),
 });
 
 const commissionRuleSchema = z.object({

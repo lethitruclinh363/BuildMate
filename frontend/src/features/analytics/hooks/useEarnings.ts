@@ -1,27 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
 import { getApiErrorMessage } from '@/lib/api';
 import { te } from '@/locales';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { CACHE_TTL } from '@/lib/cache';
 import { earningsApi } from '@/features/payments/services/payment.api';
 import type { EarningsPayload } from '@/features/payments/types/payment.types';
 
-export function useEarnings() {
-  const [data, setData] = useState<EarningsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function useEarnings(params?: { page?: number; limit?: number }) {
+  const page = params?.page ?? 1;
+  const limit = params?.limit ?? 20;
+  const {
+    data = null,
+    loading,
+    error: queryError,
+    refetch,
+  } = useCachedQuery<EarningsPayload | null>(
+    ['contractor-earnings', page, limit],
+    async () => {
+      const res = await earningsApi.mine({ page, limit });
+      return res.data.data;
+    },
+    {
+      staleTime: CACHE_TTL.FINANCIAL,
+    }
+  );
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    earningsApi
-      .mine()
-      .then((res) => setData(res.data.data))
-      .catch((err) => setError(te(getApiErrorMessage(err))))
-      .finally(() => setLoading(false));
-  }, []);
+  const error = queryError ? te(getApiErrorMessage(queryError)) : null;
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { data, loading, error, reload: load };
+  return { data, loading, error, reload: refetch };
 }

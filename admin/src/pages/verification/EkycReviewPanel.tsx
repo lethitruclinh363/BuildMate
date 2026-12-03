@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '@/services/admin.api';
 import { Button } from '@/components/Button';
+import { ekycStatusLabel } from '@/lib/utils';
 import type { PartnerApplication } from '@/types/admin';
 
 const MAIN_KINDS = ['front', 'back', 'center'] as const;
@@ -60,7 +61,7 @@ export function EkycReviewPanel({
   return (
     <section className="mt-6 space-y-3 border-t border-[#E1E7ED] pt-5">
       <h3 className="font-display text-lg font-bold text-[#16283C]">{t('verify.ekycTitle')}</h3>
-      <p className="text-xs text-[#7E92A2]">{ekyc.referenceCode} · {ekyc.status}</p>
+      <p className="text-xs text-[#7E92A2]">{ekyc.referenceCode} · {ekycStatusLabel(ekyc.status)}</p>
       {ekyc.retakeReason ? (
         <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-[#B91C1C]">{ekyc.retakeReason}</p>
       ) : null}
@@ -74,7 +75,7 @@ export function EkycReviewPanel({
       <ul className="space-y-1 text-sm text-[#16283C]">
         <li>{t('verify.ekycOcr')}: <span className="font-semibold">{ekyc.ocr?.passed ? t('verify.ekycPass') : t('verify.ekycFail')}</span></li>
         <li>{t('verify.ekycLiveness')}: <span className="font-semibold">{ekyc.liveness?.passed ? t('verify.ekycPass') : t('verify.ekycFail')}</span></li>
-        <li>{t('verify.ekycMatch')}: <span className="font-semibold">{match?.decision || '—'}</span></li>
+        <li>{t('verify.ekycMatch')}: <span className="font-semibold">{match?.decision ? ekycStatusLabel(match.decision) : '—'}</span></li>
         <li>{t('verify.ekycDistance')}: <span className="font-semibold">{match?.distance ?? '—'} / {match?.threshold ?? '—'}</span></li>
       </ul>
       <div className="grid gap-3 sm:grid-cols-3">

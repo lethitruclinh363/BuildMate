@@ -34,5 +34,33 @@ export function notificationMessage(
   if (item.title === 'Deposit held in escrow' && heldDeposit) {
     return t('notify.messages.depositHeld').replace('{amount}', heldDeposit[1]);
   }
+  if (item.message === 'Đội thợ đã gửi danh sách vật liệu cần thiết cho đơn hàng của bạn') {
+    return t('notify.messages.contractorSharedMrl');
+  }
+  if (
+    item.message === 'Bạn đã xác nhận nhận vật liệu thành công.' ||
+    item.message === 'You have successfully confirmed receipt of the materials.' ||
+    item.message === 'Cảm ơn bạn đã xác nhận nhận vật liệu từ cửa hàng.'
+  ) {
+    return t('notify.messages.customerReceiptSuccess');
+  }
+  if (
+    item.message === 'Đơn vật liệu đã được hệ thống tự động hoàn thành.' ||
+    item.message === 'The material order has been automatically completed by the system.'
+  ) {
+    return t('notify.messages.materialAutoCompleted');
+  }
+  if (
+    item.message === 'Cửa hàng đã giao vật liệu, vui lòng kiểm tra và xác nhận nhận vật liệu.' ||
+    item.message === 'The store has delivered materials. Please inspect and confirm receipt.'
+  ) {
+    return t('notify.messages.storeDeliveredMaterials');
+  }
+  if (
+    item.message === 'Đơn vật liệu đã được hệ thống tự động chuyển sang chờ bạn xác nhận.' ||
+    item.message === 'The material order has been automatically updated to awaiting your confirmation.'
+  ) {
+    return t('notify.messages.storeAutoDeliveredMaterials');
+  }
   return item.message;
 }

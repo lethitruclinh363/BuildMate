@@ -64,7 +64,7 @@ const COPY = {
     [POLICY_TYPES.REFUND_POLICY]: {
       title: 'Chính sách hoàn tiền',
       blocks: [
-        'Hủy đơn sửa chữa chưa đóng cọc: không phát sinh phí. Khách tự ý hủy sau khi đã cọc: hệ thống giữ 15% theo điều khoản đã chấp thuận, không giải ngân ngay, Admin xử lý phân bổ. Contractor tự ý hủy hoặc không thực hiện: hoàn toàn bộ 15% cho khách, BuildMate không ghi 10% hoa hồng.',
+        'Hủy đơn sửa chữa chưa đóng cọc: không phát sinh phí. Khách tự ý hủy sau khi đã đóng cọc 15%: khoản cọc không hoàn lại theo điều khoản đã chấp thuận (phân bổ 10% phí nền tảng và 5% hỗ trợ chi phí chuẩn bị cho nhà thầu), trừ trường hợp được hoàn tiền theo chính sách hoặc pháp luật. Nhà thầu không được tự ý hủy đơn sau khi đã nhận trách nhiệm; trường hợp nhà thầu vi phạm hoặc không thể thực hiện, khách hàng được hoàn toàn bộ 100% khoản cọc đã thanh toán thông qua quy trình xem xét của Admin.',
         'Hai bên thỏa thuận hủy: ghi số tiền đề xuất hoàn, không vượt số dư cọc đang giữ, Admin xác nhận. Khi có tranh chấp, escrow chuyển FROZEN, không giải ngân và không hoàn tự động.',
         'Yêu cầu vật tư không thu tiền trên nền tảng nên không phát sinh hoàn tiền nền tảng. Đơn vật liệu lịch sử nếu từng đặt cọc được giữ nguyên trên sổ lịch sử, không mở lại luồng mua hàng.',
         'Hoàn tiền cọc Contractor trên đồ án là giao dịch mô phỏng, ghi trên đơn gốc. Không hoàn hai lần cùng một khoản escrow.',
@@ -130,7 +130,7 @@ const COPY = {
     [POLICY_TYPES.REFUND_POLICY]: {
       title: 'Refund Policy',
       blocks: [
-        'Cancelling a repair order before the deposit is paid creates no fee. If the customer cancels after the deposit, BuildMate holds the 15% under the accepted terms and does not release it immediately; an admin allocates it. If the contractor cancels or does not perform, the customer is refunded the full 15% and BuildMate does not post the 10% fee.',
+        'Cancelling a repair order before the deposit is paid creates no fee. If the customer voluntary cancels after the 15% deposit is paid, the deposit is non-refundable per accepted terms (allocated 10% platform fee and 5% contractor preparation compensation), unless eligible for policy/legal refund. Contractors may not unilaterally cancel after accepting responsibility; in case of contractor breach, customer receives a full 100% deposit refund via Admin review.',
         'A mutual cancellation records a proposed refund, never above the held deposit, and needs admin confirmation. A dispute freezes escrow: no payout and no automatic refund.',
         'A material request does not collect platform payment, so it does not create a platform refund. Historical material orders that once held a deposit stay on the ledger and are not reopened as a purchase flow.',
         'Contractor deposit refunds in this thesis are mock ledger entries on the original order. The same escrow cannot be refunded twice.',

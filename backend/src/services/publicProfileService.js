@@ -235,7 +235,8 @@ async function updatePublicProfile(userId, body) {
 const STORE_PUBLIC_FIELDS = new Set([
   'displayName', 'slogan', 'description', 'phone', 'contactName', 'contactEmail', 'address', 'city',
   'coverImage', 'avatar', 'logo', 'openingHours', 'weeklyHours', 'operatingHours', 'showroomNote', 'deliveryNote',
-  'gallery', 'serviceAreas', 'serviceRadiusKm',
+  'gallery', 'serviceAreas', 'serviceRadiusKm', 'deliveryEnabled', 'baseDeliveryFee', 'freeDeliveryRadiusKm',
+  'deliveryFeePerKm', 'minimumOrderAmount',
 ]);
 
 function presentMaterialPublic(store, weeklyHours) {
@@ -335,6 +336,11 @@ async function updateMaterialPublicProfile(userId, body) {
     showroomNote: 'showroomNote',
     deliveryNote: 'deliveryNote',
     serviceRadiusKm: 'serviceRadiusKm',
+    deliveryEnabled: 'deliveryEnabled',
+    baseDeliveryFee: 'baseDeliveryFee',
+    freeDeliveryRadiusKm: 'freeDeliveryRadiusKm',
+    deliveryFeePerKm: 'deliveryFeePerKm',
+    minimumOrderAmount: 'minimumOrderAmount',
   };
   for (const [incoming, key] of Object.entries(map)) {
     if (payload[incoming] !== undefined) store[key] = payload[incoming];
@@ -343,7 +349,7 @@ async function updateMaterialPublicProfile(userId, body) {
   if (Array.isArray(payload.serviceAreas)) store.serviceAreas = payload.serviceAreas.filter(Boolean).slice(0, 8);
   const hours = await saveWeeklyHours(profile, store, hoursPayload(payload));
   await applyLockedContact(store, userId);
-  assertDeliveryPolicy(store, {});
+  assertDeliveryPolicy(store, payload);
   store.publicSeeded = true;
   await store.save();
   return presentMaterialPublic(store, hours);

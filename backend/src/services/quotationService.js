@@ -8,7 +8,7 @@ const { notify, NOTIFICATION_TYPE } = require('./notificationService');
 const { writeAudit, AUDIT_ACTION } = require('./auditService');
 const orderService = require('./orderService');
 const { roundVnd } = require('../utils/contractor-finance');
-const { materialListForRequest, withMaterialList } = require('../utils/quotation-materials');
+const { materialListForRequest, withMaterialList, findDepositDetailsForQuotation } = require('../utils/quotation-materials');
 
 const REPLAY_WINDOW_MS = 45 * 1000;
 const replayLocks = new Map();
@@ -153,11 +153,7 @@ async function createQuotation(contractorId, payload) {
       status: QUOTATION_STATUS.SENT,
     });
 
-    const materialList = await materialListForRequest(request._id);
     let chatContent = `Quotation ${costs.totalCost.toLocaleString('vi-VN')}đ`;
-    if (materialList.length) {
-      chatContent += `\nMaterial list ${materialList.length}`;
-    }
 
     if (room) {
       await sendMessage({
@@ -186,7 +182,7 @@ async function createQuotation(contractorId, payload) {
       meta: { totalCost: costs.totalCost, requestId: String(request._id) },
     });
 
-    return withMaterialList(quotation.toPublic());
+    return withMaterialList(quotation.toPublic(), { role: 'CONTRACTOR', id: contractorId });
   });
 }
 
@@ -194,10 +190,20 @@ async function getQuotation(id, user) {
   const quotation = await Quotation.findById(id);
   if (!quotation) throw new ApiError(404, 'Quotation not found');
   const uid = String(user.id);
-  if (String(quotation.customerId) !== uid && String(quotation.contractorId) !== uid) {
+  const isCustomer = String(quotation.customerId) === uid || (quotation.customerPgId && String(quotation.customerPgId) === uid);
+  const isContractor = String(quotation.contractorId) === uid || (quotation.contractorPgId && String(quotation.contractorPgId) === uid);
+  if (!isCustomer && !isContractor) {
     throw new ApiError(403, 'You cannot view this quotation');
   }
-  return withMaterialList(quotation.toPublic());
+  const decorated = await withMaterialList(quotation.toPublic(), user);
+  const depositDetails = await findDepositDetailsForQuotation(quotation.requestId, quotation._id);
+  return {
+    ...decorated,
+    orderId: depositDetails.orderId,
+    order: depositDetails.order,
+    depositPayment: depositDetails.payment,
+    depositPaid: depositDetails.depositPaid,
+  };
 }
 
 async function listForRequest(requestId, user) {
@@ -208,24 +214,48 @@ async function listForRequest(requestId, user) {
     throw new ApiError(403, 'You cannot view these quotations');
   }
   const rows = await Quotation.find({ requestId }).sort({ createdAt: -1 });
-  return Promise.all(rows.map((q) => withMaterialList(q.toPublic())));
+  return Promise.all(
+    rows.map(async (q) => {
+      const decorated = await withMaterialList(q.toPublic(), user);
+      const depositDetails = await findDepositDetailsForQuotation(q.requestId, q._id);
+      return {
+        ...decorated,
+        orderId: depositDetails.orderId,
+        order: depositDetails.order,
+        depositPayment: depositDetails.payment,
+        depositPaid: depositDetails.depositPaid,
+      };
+    })
+  );
 }
 
 function packAccept(quotation, bundle) {
   const quotationPublic = quotation.toPublic();
+  const order = bundle.order;
+  const payment = bundle.payment;
+  const isDepositPaid = Boolean(
+    (payment && payment.status === 'PAID') ||
+    (order && (order.paymentStatus === 'PAID' || (order.status && order.status !== 'UNPAID' && order.status !== 'CANCELLED')))
+  );
+  const orderId = order?.id || (order?._id ? String(order._id) : null);
   return {
     ...quotationPublic,
     quotation: quotationPublic,
     order: bundle.order,
     payment: bundle.payment,
     notification: bundle.notification,
+    orderId,
+    depositPayment: payment,
+    depositPaid: isDepositPaid,
   };
 }
 
 async function customerAction(id, customerId, action, modificationNote = '') {
   const quotation = await Quotation.findById(id);
   if (!quotation) throw new ApiError(404, 'Quotation not found');
-  if (String(quotation.customerId) !== String(customerId)) {
+  const cid = String(customerId);
+  const isOwner = String(quotation.customerId) === cid || (quotation.customerPgId && String(quotation.customerPgId) === cid);
+  if (!isOwner) {
     throw new ApiError(403, 'Only the customer can respond to this quotation');
   }
 

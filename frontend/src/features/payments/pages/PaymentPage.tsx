@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
 import { ConfirmModal } from '@/components/feedback/ConfirmModal';
@@ -23,11 +24,25 @@ function publicId(value: { id?: unknown; _id?: unknown } | string | null | undef
   return raw == null ? '' : String(raw);
 }
 
+function VnPayLogo() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-navy-100 bg-white px-2.5 py-1.5 shadow-xs" aria-label="VNPay">
+      <svg width="24" height="20" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+        <path d="M2 5.5L9.5 19.5L14 11.5L10.5 5.5H2Z" fill="#E51D27" />
+        <path d="M13.5 4.5L9.5 11.8L13.8 19.5L26 4.5H13.5Z" fill="#005BAA" />
+      </svg>
+      <span className="font-display text-sm font-bold tracking-tight">
+        <span className="text-[#E51D27]">VN</span>
+        <span className="text-[#005BAA]">PAY</span>
+      </span>
+    </span>
+  );
+}
+
 export function PaymentPage() {
   const { orderId } = useParams();
   const refId = orderId;
-  const navigate = useNavigate();
-  const { t, te } = useI18n();
+  const { t, te, locale } = useI18n();
   const push = useToastStore((s) => s.push);
   const [data, setData] = useState<OrderPaymentsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,42 +81,26 @@ export function PaymentPage() {
   const failed = payable?.status === 'FAILED' || data.summary.status === 'FAILED';
   const quotationId = data.job?.quotationId || '';
   const linkedOrderId = publicId(data.job?.orderId);
+  const dueAmount = Number(payable?.amount ?? data.summary.depositAmount ?? data.summary.due ?? 0);
+  const isVnpayBelowMin = dueAmount > 0 && dueAmount < 5000;
 
   const pay = async () => {
     if (!payable || payingRef.current) return;
     payingRef.current = true;
     setBusy(true);
     try {
-      let id = payable.id;
-      if (canCheckout(payable.status)) {
-        try {
-          const res = await paymentApi.checkout(payable.id, 'MOCK', {
-            termsAccepted: true,
-            termsVersion: 'CONTRACTOR_DEPOSIT_TERMS_V2_DRAFT',
-          });
-          id = res.data.data.payment.id;
-        } catch (err) {
-          const msg = String(getApiErrorMessage(err));
-          if (!/already in progress|already closed/i.test(msg)) throw err;
-        }
-      }
-      let capturedOrderId = linkedOrderId;
-      if (import.meta.env.DEV || import.meta.env.MODE !== 'production') {
-        const captured = await paymentApi.mockSuccess(id);
-        capturedOrderId = publicId(captured.data.data.order) || capturedOrderId;
-      }
-      const latest = quotationId
-        ? await paymentApi.byQuotation(quotationId).catch(() => paymentApi.byOrder(refId || ''))
-        : await paymentApi.byOrder(refId || '');
-      const next = latest.data.data;
-      setData(next);
-      if (next.summary.status !== 'PAID') {
-        push({ kind: 'error', title: t('pay.retryHint') });
+      const returnUrl = `${window.location.origin}/customer/payment/vnpay-return`;
+      const res = await paymentApi.checkout(payable.id, 'VNPAY', {
+        termsAccepted: true,
+        termsVersion: 'CONTRACTOR_DEPOSIT_TERMS_V2_DRAFT',
+        returnUrl,
+      });
+      const redirectUrl = res.data.data.checkout?.redirectUrl;
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
         return;
       }
-      const orderIdNext = publicId(next.job?.orderId) || capturedOrderId;
-      push({ id: `pay.success:${id}`, kind: 'success', title: t('pay.success') });
-      if (orderIdNext) navigate(`/customer/orders/${orderIdNext}`, { replace: true });
+      push({ kind: 'error', title: t('pay.vnpayNoUrl') });
     } catch (err) {
       push({ kind: 'error', title: te(getApiErrorMessage(err)) });
       load();
@@ -137,6 +136,36 @@ export function PaymentPage() {
             <>
               {failed ? <p className="mb-4 text-sm text-red-700">{t('pay.retryHint')}</p> : null}
               {busy ? <p className="mb-4 text-sm text-ink-500">{t('pay.processing')}</p> : null}
+
+              <div className="mb-6 space-y-3">
+                <p className="text-sm font-semibold text-navy-800">{t('pay.selectMethod')}</p>
+                <div className="flex w-full items-center justify-between gap-4 rounded-xl border border-copper-500 bg-copper-50/35 px-4 py-4 ring-1 ring-copper-500/40">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-white" aria-hidden="true">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-navy-800">{t('pay.vnpaySandbox')}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{t('pay.vnpayDesc')}</p>
+                      <p className="mt-1 text-[11px] text-ink-400">{t('pay.vnpaySandboxNote')}</p>
+                    </div>
+                  </div>
+                  <VnPayLogo />
+                </div>
+              </div>
+
+              {isVnpayBelowMin ? (
+                <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+                  <p className="font-semibold text-sm text-amber-800">{t('pay.vnpayMinErrorTitle')}</p>
+                  <p className="mt-1">
+                    {t('pay.vnpayMinErrorDesc', { amount: `${dueAmount.toLocaleString(locale === 'en' ? 'en-GB' : 'vi-VN')} VND` })}
+                  </p>
+                  <p className="mt-1">
+                    {t('pay.vnpayMinErrorAction')}
+                  </p>
+                </div>
+              ) : null}
+
               <label className="mb-4 flex items-start gap-3 text-sm text-ink-600">
                 <input
                   type="checkbox"
@@ -147,13 +176,14 @@ export function PaymentPage() {
                 />
                 <span>{t('pay.termsBox')}</span>
               </label>
+
               <Button
                 variant="copper"
                 loading={busy}
                 onClick={() => setOpen(true)}
-                disabled={!payable || !termsOk || busy}
+                disabled={!payable || !termsOk || busy || isVnpayBelowMin}
               >
-                {t('pay.cta')}
+                {t('pay.vnpayCta')}
               </Button>
             </>
           )}
@@ -161,12 +191,12 @@ export function PaymentPage() {
       </div>
       <ConfirmModal
         open={open}
-        title={t('pay.confirmTitle')}
-        description={t('pay.confirmBody')}
+        title={t('pay.vnpayConfirmTitle')}
+        description={t('pay.vnpayConfirmBody')}
         busy={busy}
         onOpenChange={(v) => !v && !busy && setOpen(false)}
         onConfirm={() => void pay()}
-        confirmLabel={t('pay.cta')}
+        confirmLabel={t('pay.vnpayConfirmCta')}
       />
     </PageTransition>
   );

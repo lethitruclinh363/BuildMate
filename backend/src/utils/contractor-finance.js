@@ -1,5 +1,6 @@
 const DEPOSIT_RATE = 0.15;
-const PLATFORM_FEE_RATE = 0.10;
+const PLATFORM_FEE_RATE = 0.10; // Platform 10% commission on order total
+const CONTRACTOR_HOLD_RATE = 0.05; // Contractor payout / hold: 5% of total order value (15% deposit - 10% commission)
 const CONTRACTOR_POLICY_VERSION = 'CONTRACTOR_V2_ESCROW';
 const MATERIAL_POLICY_VERSION = 'MATERIAL_V2_FREE';
 const MATERIAL_LEGACY_POLICY_VERSION = 'MATERIAL_V1_DEPOSIT';
@@ -47,13 +48,13 @@ const LEDGER_TYPE = Object.freeze({
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   NOT_FUNDED: Object.freeze(['HELD', 'CANCELLED_SETTLED']),
-  HELD: Object.freeze(['FROZEN', 'RELEASE_PENDING', 'REFUND_PENDING']),
-  FROZEN: Object.freeze(['FROZEN', 'REFUND_PENDING', 'RELEASE_PENDING', 'CANCELLED_SETTLED']),
+  HELD: Object.freeze(['FROZEN', 'RELEASE_PENDING', 'REFUND_PENDING', 'CANCELLED_SETTLED']),
+  FROZEN: Object.freeze(['FROZEN', 'HELD', 'REFUND_PENDING', 'RELEASE_PENDING', 'CANCELLED_SETTLED']),
   RELEASE_PENDING: Object.freeze(['RELEASED', 'FROZEN', 'REFUND_PENDING']),
   REFUND_PENDING: Object.freeze(['REFUNDED', 'FROZEN']),
   RELEASED: Object.freeze([]),
   REFUNDED: Object.freeze([]),
-  CANCELLED_SETTLED: Object.freeze([]),
+  CANCELLED_SETTLED: Object.freeze(['REFUND_PENDING']),
 });
 
 function roundVnd(value) {
@@ -65,18 +66,35 @@ function availableBalance(escrow) {
 }
 
 function identitiesHold(snap) {
+  const expectedHold = (
+    snap.depositAmount != null && snap.platformFee != null
+    && snap.depositRate == null && snap.platformFeeRate == null && snap.contractorHoldRate == null
+  )
+    ? (snap.depositAmount - snap.platformFee)
+    : roundVnd(snap.totalAmount * (snap.contractorHoldRate || CONTRACTOR_HOLD_RATE));
   return (
-    snap.depositAmount === snap.platformFee + snap.contractorHold
-    && snap.totalAmount === snap.depositAmount + snap.remainingAmount
+    snap.totalAmount === snap.depositAmount + snap.remainingAmount
+    && snap.contractorHold === expectedHold
     && snap.contractorTotalEarning === snap.remainingAmount + snap.contractorHold
+    && snap.contractorHold <= snap.depositAmount
   );
 }
 
-function snapshotContractorQuote(totalAmount, { depositRate = DEPOSIT_RATE, platformFeeRate = PLATFORM_FEE_RATE } = {}) {
+function snapshotContractorQuote(
+  totalAmount,
+  {
+    depositRate = DEPOSIT_RATE,
+    platformFeeRate = PLATFORM_FEE_RATE,
+    contractorHoldRate = CONTRACTOR_HOLD_RATE,
+  } = {}
+) {
   const total = roundVnd(totalAmount);
   const depositAmount = roundVnd(total * depositRate);
   const platformFee = roundVnd(total * platformFeeRate);
-  const contractorHold = depositAmount - platformFee;
+  const usesResidualHold = Math.abs((depositRate - platformFeeRate) - contractorHoldRate) < 1e-9;
+  const contractorHold = usesResidualHold
+    ? (depositAmount - platformFee)
+    : roundVnd(total * contractorHoldRate);
   const remainingAmount = total - depositAmount;
   const contractorTotalEarning = remainingAmount + contractorHold;
   const snap = {
@@ -84,6 +102,7 @@ function snapshotContractorQuote(totalAmount, { depositRate = DEPOSIT_RATE, plat
     totalAmount: total,
     depositRate,
     platformFeeRate,
+    contractorHoldRate,
     depositAmount,
     platformFee,
     contractorHold,
@@ -148,6 +167,20 @@ function freezeEscrow(escrow, at = new Date()) {
       status: ESCROW_STATUS.FROZEN,
       frozenAt: at.toISOString(),
       cancelCase: escrow.cancelCase || CANCEL_CASE.DISPUTE,
+    }),
+  };
+}
+
+function unfreezeEscrow(escrow, at = new Date()) {
+  const gate = canTransition(escrow.status, ESCROW_STATUS.HELD);
+  if (!gate.ok) return { ok: false, code: 'ESCROW_CANNOT_UNFREEZE', escrow };
+  return {
+    ok: true,
+    escrow: bump(escrow, {
+      status: ESCROW_STATUS.HELD,
+      cancelCase: null,
+      cancelReason: null,
+      updatedAt: at.toISOString(),
     }),
   };
 }
@@ -264,6 +297,7 @@ function refundEscrow(escrow, { fullDeposit = true, amount = null } = {}, at = n
       proposedRefundAmount: null,
       payoutStatus: PAYOUT_STATUS.NONE,
       mockRefund: true,
+      forfeited: false,
     }),
   };
 }
@@ -284,6 +318,24 @@ function holdCustomerCancel(escrow, reason, at = new Date()) {
     cancelReason: reason || 'Customer cancelled after deposit',
   }, at);
   return frozen;
+}
+
+function settleCustomerCancelForfeiture(escrow, { platformShare, contractorShare, reason } = {}, at = new Date()) {
+  const gate = canTransition(escrow.status, ESCROW_STATUS.CANCELLED_SETTLED);
+  if (!gate.ok) return { ok: false, code: gate.code || 'ILLEGAL_TRANSITION', escrow };
+  return {
+    ok: true,
+    escrow: bump(escrow, {
+      status: ESCROW_STATUS.CANCELLED_SETTLED,
+      cancelCase: CANCEL_CASE.CUSTOMER_AFTER_DEPOSIT,
+      cancelReason: reason || 'Customer voluntary cancellation: deposit forfeited',
+      settledAt: at.toISOString(),
+      forfeited: true,
+      forfeitedPlatformAmount: roundVnd(platformShare),
+      forfeitedContractorAmount: roundVnd(contractorShare),
+      payoutStatus: PAYOUT_STATUS.NONE,
+    }),
+  };
 }
 
 function recordDepositTerms({ userId, at = new Date() } = {}) {
@@ -334,6 +386,7 @@ function snapshotMaterialFree({ materialSubtotal, shippingFee }) {
 module.exports = {
   DEPOSIT_RATE,
   PLATFORM_FEE_RATE,
+  CONTRACTOR_HOLD_RATE,
   CONTRACTOR_POLICY_VERSION,
   MATERIAL_POLICY_VERSION,
   MATERIAL_LEGACY_POLICY_VERSION,
@@ -352,6 +405,7 @@ module.exports = {
   canTransition,
   applyDepositCaptured,
   freezeEscrow,
+  unfreezeEscrow,
   markReleasePending,
   markRefundPending,
   canStartWork,
@@ -360,6 +414,7 @@ module.exports = {
   refundEscrow,
   cancelWithoutFunding,
   holdCustomerCancel,
+  settleCustomerCancelForfeiture,
   recordDepositTerms,
   assertDepositTermsAccepted,
   isLegacyMaterialOrder,

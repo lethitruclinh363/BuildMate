@@ -238,11 +238,11 @@ describe('eKYC partner wiring', () => {
     assert.match(routes, /router\.get\('\/ekyc'/);
   });
 
-  it('requires submitted eKYC before a store owner can send the application', () => {
+  it('requires submitted eKYC before a contractor can send the application (store owner is exempt)', () => {
     const src = readRepo('backend/src/services/contractorService.js');
     assert.match(
       src,
-      /user\?\.role === 'CONTRACTOR' \|\| user\?\.role === 'MATERIAL_STORE_OWNER'/
+      /if \(user\?\.role === 'CONTRACTOR'\) \{\s*const submitted = await identitySubmitted\(userId\);/
     );
     assert.match(src, /Complete identity verification before submitting/);
   });

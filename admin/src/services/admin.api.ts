@@ -17,6 +17,11 @@ import type {
   PartnerApplication,
   ReviewListPayload,
   VerificationStatus,
+  AdminReviewSummary,
+  AdminPartnerRating,
+  AdminReviewItem,
+  AdminMaterialOrderDetail,
+  AdminOrderListItem,
 } from '@/types/admin';
 import type { ApiResponse, User } from '@/types/api';
 
@@ -84,13 +89,30 @@ export interface AdminFinanceLedger {
   platformFeePosted: number;
   materialGmv: number;
   mock?: boolean;
+  platformFeeCompleted?: number;
+  platformFeeCancelled?: number;
+  platformFeeTotal?: number;
+  contractorHoldCompleted?: number;
+  contractorHoldCancelled?: number;
+  contractorHoldTotal?: number;
+  forfeitedDeposit?: number;
+  settledCompletedDeposit?: number;
+  simulatedRefundTotal?: number;
+  pendingConnectionFees?: number;
+  connectionFeesRecordedCount?: number;
+  connectionFeesPendingCount?: number;
+  connectionFeesReversedCount?: number;
 }
 
 export interface AdminEscrowRow {
   orderId: string;
   orderCode: string | null;
   customerId: string;
+  customerName?: string | null;
+  customerEmail?: string | null;
   contractorId: string;
+  contractorName?: string | null;
+  contractorEmail?: string | null;
   workStatus: string | null;
   accepted: boolean;
   paymentId: string;
@@ -99,22 +121,44 @@ export interface AdminEscrowRow {
   quoteTotal: number;
   depositAmount: number;
   platformFee: number;
+  connectionFeeAmount?: number;
+  recordedPlatformFee?: number;
+  connectionFeeStatus?: 'PENDING' | 'RECORDED' | 'REVERSED';
+  connectionFeeRecordedAt?: string | null;
   contractorHold: number;
   remainingAmount: number;
   remainingSettled: boolean;
   escrowStatus: string;
+  mockRefundStatus?: string;
+  refundableAmount?: number;
+  revenueSource?: 'COMPLETED' | 'CANCELLED' | 'PENDING';
+  commissionStatus?: 'POSTED' | 'REVERSED' | 'UNSETTLED';
+  commissionId?: string | null;
+  settledAt?: string | null;
   payoutStatus: string;
   refundedAmount: number;
   releasedAmount: number;
+  cancelledBy?: string | null;
+  cancelledAt?: string | null;
   cancelCase?: string | null;
   cancelReason?: string | null;
   openComplaint: boolean;
+  complaint?: {
+    id: string;
+    reason: string;
+    status: string;
+    adminNote?: string | null;
+  } | null;
   mock: boolean;
   actions: { canPayout: boolean; canRefund: boolean; payoutBlock: string | null; refundBlock: string | null };
 }
 
-function unwrap<T>(payload: ApiResponse<T>) {
-  return payload.data;
+function unwrap<T>(payload: ApiResponse<T>): T {
+  const data = payload.data;
+  if (Array.isArray(data) && payload.pagination) {
+    (data as any).pagination = payload.pagination;
+  }
+  return data;
 }
 
 function bustCache<T>(value: T): T {
@@ -148,16 +192,22 @@ export const adminApi = {
 
   getCustomer: async (id: string) => unwrap((await api.get<ApiResponse<CustomerDetail>>(`/admin/customers/${id}`)).data),
 
-  listVerifications: (status?: VerificationStatus | '') =>
-    cached(`admin-verifications:${status || 'all'}`, 60_000, async () =>
+  listVerifications: (status?: VerificationStatus | '', params?: { page?: number; limit?: number }) => {
+    const key = `admin-verifications:${status || 'all'}:${params?.page || 1}:${params?.limit || 20}`;
+    return cached(key, 60_000, async () =>
       unwrap(
         (
           await api.get<ApiResponse<PartnerApplication[]>>('/admin/verifications', {
-            params: status ? { status } : undefined,
+            params: {
+              ...(status ? { status } : {}),
+              ...(params?.page ? { page: params.page } : {}),
+              ...(params?.limit ? { limit: params.limit } : {}),
+            },
           })
         ).data
       )
-    ),
+    );
+  },
 
   getVerification: async (id: string) =>
     unwrap((await api.get<ApiResponse<PartnerApplication>>(`/admin/verifications/${id}`)).data),
@@ -222,7 +272,7 @@ export const adminApi = {
   reviewMaterialCategory: async (id: string, decision: 'approve' | 'reject', reason?: string) =>
     bustCache(unwrap((await api.post<ApiResponse<AdminMaterialCategory>>(`/admin/material-categories/${id}/review`, { decision, reason })).data)),
 
-  auditLogs: (params?: { action?: string; limit?: number }) =>
+  auditLogs: (params?: { action?: string; limit?: number; page?: number }) =>
     cached(`admin-audit:${JSON.stringify(params || {})}`, 60_000, async () =>
       unwrap((await api.get<ApiResponse<AuditLog[]>>('/admin/audit-logs', { params })).data)
     ),
@@ -233,18 +283,24 @@ export const adminApi = {
   setCommissionRule: async (body: { percentage: number; name?: string }) =>
     bustCache(unwrap((await api.patch<ApiResponse<CommissionRule>>('/admin/settings/commission', body)).data)),
 
-  listComplaints: (status?: ComplaintStatus | '') =>
-    cached(`admin-complaints:${status || 'all'}`, 60_000, async () =>
+  listComplaints: (status?: ComplaintStatus | '', params?: { page?: number; limit?: number }) => {
+    const key = `admin-complaints:${status || 'all'}:${params?.page || 1}:${params?.limit || 20}`;
+    return cached(key, 60_000, async () =>
       unwrap(
         (
           await api.get<ApiResponse<Complaint[]>>('/admin/complaints', {
-            params: status ? { status } : undefined,
+            params: {
+              ...(status ? { status } : {}),
+              ...(params?.page ? { page: params.page } : {}),
+              ...(params?.limit ? { limit: params.limit } : {}),
+            },
           })
         ).data
       )
-    ),
+    );
+  },
 
-  patchComplaint: async (id: string, body: { status: ComplaintStatus; adminNote?: string }) =>
+  patchComplaint: async (id: string, body: { status: ComplaintStatus; adminNote?: string; decision?: string; outcome?: string }) =>
     bustCache(unwrap((await api.patch<ApiResponse<Complaint>>(`/admin/complaints/${id}`, body)).data)),
 
   refundPayment: async (id: string, reason?: string) =>
@@ -254,7 +310,8 @@ export const adminApi = {
 
   financeSummary: async () => unwrap((await api.get<ApiResponse<AdminFinanceLedger>>('/admin/finance/summary')).data),
 
-  listEscrows: async () => unwrap((await api.get<ApiResponse<AdminEscrowRow[]>>('/admin/finance/escrow')).data),
+  listEscrows: async (params?: { page?: number; limit?: number; status?: string; feeStatus?: string }) =>
+    unwrap((await api.get<ApiResponse<AdminEscrowRow[]>>('/admin/finance/escrow', { params })).data),
 
   settleEscrow: async (orderId: string) =>
     bustCache(unwrap((await api.post<ApiResponse<{ mock: boolean }>>(`/admin/orders/${orderId}/escrow/settle`)).data)),
@@ -264,10 +321,33 @@ export const adminApi = {
       unwrap((await api.post<ApiResponse<{ mock: boolean }>>(`/admin/orders/${orderId}/escrow/refund`, { reason })).data)
     ),
 
-  listRepairOrders: () =>
-    cached('admin-repair-orders', 60_000, async () =>
-      unwrap((await api.get<ApiResponse<OrderDetail[]>>('/admin/orders')).data)
-    ),
+  listRepairOrders: (params?: { page?: number; limit?: number; status?: string }) => {
+    const key = `admin-repair-orders:${params?.page || 1}:${params?.limit || 20}:${params?.status || 'all'}`;
+    return cached(key, 60_000, async () =>
+      unwrap((await api.get<ApiResponse<OrderDetail[]>>('/admin/orders', { params })).data)
+    );
+  },
+
+  listOrders: async (params?: {
+    orderType?: 'REPAIR' | 'MATERIAL';
+    status?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+    sort?: 'newest' | 'oldest';
+    page?: number;
+    limit?: number;
+  }) => {
+    const res = await api.get<ApiResponse<AdminOrderListItem[]>>('/admin/orders', { params });
+    return {
+      items: res.data.data || [],
+      pagination: res.data.pagination || { page: 1, limit: params?.limit || 20, total: (res.data.data || []).length, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
+      statistics: (res.data as any).meta?.statistics || { total: (res.data.data || []).length, completed: 0, cancelled: 0 },
+    };
+  },
+
+  getMaterialOrder: async (id: string) =>
+    unwrap((await api.get<ApiResponse<AdminMaterialOrderDetail>>(`/admin/material-orders/${id}`)).data),
 
   getOrder: async (id: string) => unwrap((await api.get<ApiResponse<OrderDetail>>(`/orders/${id}`)).data),
 
@@ -282,6 +362,31 @@ export const adminApi = {
         })
       ).data
     ),
+
+  getReviewSummary: async () =>
+    unwrap((await api.get<ApiResponse<AdminReviewSummary>>('/admin/reviews/summary')).data),
+
+  getPartnerRatings: async (params?: { targetType?: string; search?: string }) =>
+    unwrap((await api.get<ApiResponse<AdminPartnerRating[]>>('/admin/reviews/partners', { params })).data),
+
+  listReviews: async (params?: {
+    page?: number;
+    limit?: number;
+    targetType?: string;
+    rating?: number | string;
+    partnerId?: string;
+    search?: string;
+    sort?: string;
+  }) => {
+    const res = await api.get<ApiResponse<AdminReviewItem[]>>('/admin/reviews', { params });
+    return {
+      items: res.data.data || [],
+      pagination: res.data.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 },
+    };
+  },
+
+  getReviewDetail: async (id: string) =>
+    unwrap((await api.get<ApiResponse<AdminReviewItem>>(`/admin/reviews/${id}`)).data),
 
   getProfile: async () => unwrap((await api.get<ApiResponse<User>>('/admin/auth/me')).data),
 

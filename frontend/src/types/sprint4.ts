@@ -23,6 +23,8 @@ export type QuoteItemType = 'MATERIAL' | 'LABOR';
 
 export interface RepairRequest {
   id: string;
+  code?: string;
+  requestCode?: string;
   customerId: string;
   contractorId: string;
   storeId: string | null;
@@ -88,6 +90,11 @@ export interface Quotation {
   note: string;
   modificationNote: string;
   status: QuotationStatus;
+  materialListUnlocked?: boolean;
+  orderId?: string | null;
+  order?: { id?: string; _id?: string; orderCode?: string; status?: string; paymentStatus?: string } | null;
+  depositPayment?: { id?: string; _id?: string; status?: string; amount?: number } | null;
+  depositPaid?: boolean;
   createdAt: string;
 }
 
@@ -121,9 +128,9 @@ export interface ChatRoom {
   storeAvatar?: string;
   lastMessage: string;
   lastMessageAt: string;
-  otherUser?: { id: string; name: string; avatar: string } | null;
-  customer?: { id: string; name: string; avatar: string; phone: string } | null;
-  contractor?: { id: string; name: string; avatar: string; phone: string } | null;
+  otherUser?: { id: string; name: string; avatar: string; verified?: boolean } | null;
+  customer?: { id: string; name: string; avatar: string; phone: string; verified?: boolean } | null;
+  contractor?: { id: string; name: string; avatar: string; phone: string; verified?: boolean } | null;
   request?: RepairRequest | null;
   otherOnline?: boolean;
   customerOnline?: boolean;
@@ -138,6 +145,8 @@ export interface AppNotification {
   type: string;
   isRead: boolean;
   link: string;
+  meta?: Record<string, any>;
+  semanticType?: string;
   createdAt: string;
 }
 

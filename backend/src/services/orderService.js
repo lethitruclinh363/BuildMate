@@ -1,5 +1,7 @@
 const { ORDER_STATUS, PAYMENT_STATUS } = require('../models/Order');
-const { Order, Payment, runInTransaction } = require('../repositories/commerceAccess');
+const { COMPLAINT_STATUS } = require('../models/Complaint');
+const { Order, Payment, Complaint, Commission, runInTransaction } = require('../repositories/commerceAccess');
+const { findUsersByRole } = require('../repositories/partnerAccess');
 const { REQUEST_STATUS } = require('../models/RepairRequest');
 const { RepairRequest, ChatRoom, Quotation } = require('../repositories/conversationAccess');
 const { ApiError } = require('../utils/ApiError');
@@ -13,6 +15,8 @@ const escrowService = require('./escrowService');
 const { notify, NOTIFICATION_TYPE } = require('./notificationService');
 const { writeAudit, AUDIT_ACTION } = require('./auditService');
 const { emitToUser } = require('./socketService');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
+const { escrowActions } = require('../utils/admin-finance-ledger');
 
 function isActor(userId, actorId) {
   return actorId != null && userId != null && String(userId) === String(actorId);
@@ -35,6 +39,20 @@ function emitCreated(order, _room, actorId) {
 
 const completeLocks = new Map();
 const depositLocks = new Map();
+const cancelLocks = new Map();
+
+async function withCancelLock(orderId, work) {
+  const key = `cancel:${orderId}`;
+  const pending = cancelLocks.get(key);
+  if (pending) return pending;
+  const next = Promise.resolve()
+    .then(work)
+    .finally(() => {
+      cancelLocks.delete(key);
+    });
+  cancelLocks.set(key, next);
+  return next;
+}
 
 async function withCompleteLock(orderId, work) {
   const key = String(orderId);
@@ -271,27 +289,178 @@ async function getOrder(id, user) {
   const payment = await Payment.findOne({ orderId: order._id, type: PAYMENT_TYPE.DEPOSIT })
     || await Payment.findOne({ orderId: order._id });
   const extra = payment && payment.type === PAYMENT_TYPE.DEPOSIT ? escrowService.financeOf(payment) : {};
+  const commission = payment ? await Commission.findOne({ paymentId: payment._id }) : null;
+  const isPaidOut = Boolean(
+    (extra.escrow && extra.escrow.payoutStatus === 'PAID') ||
+    (commission && commission.status === 'POSTED') ||
+    (extra.escrow && Number(extra.escrow.payoutAmount || 0) > 0) ||
+    (extra.escrow && Number(extra.escrow.releasedAmount || 0) > 0)
+  );
+  if (extra.escrow && isPaidOut) {
+    extra.escrow.payoutStatus = 'PAID';
+  }
+  const complaints = await Complaint.find({ orderId: order._id }).sort({ createdAt: -1 });
+
+  // Strictly filter only Contractor Decline / Issue requests (never Customer complaints)
+  const isContractorDecline = (c) =>
+    String(c.createdBy) === String(order.contractorId) &&
+    (String(c.reason || '').startsWith('[Yêu cầu hủy') ||
+     String(c.reason || '').startsWith('[Từ chối nhận việc]'));
+
+  const isContractorIssue = (c) =>
+    String(c.createdBy) === String(order.contractorId) &&
+    String(c.reason || '').startsWith('[Báo sự cố');
+
+  const contractorComplaints = complaints.filter((c) => isContractorDecline(c) || isContractorIssue(c));
+  const pendingContractorRequest = contractorComplaints.find(
+    (c) => c.status === COMPLAINT_STATUS.OPEN || c.status === COMPLAINT_STATUS.PROCESSING
+  ) || null;
+  const latestContractorRequest = contractorComplaints[0] || null;
+
+  const pendingComplaint = complaints.find(
+    (c) => c.status === COMPLAINT_STATUS.OPEN || c.status === COMPLAINT_STATUS.PROCESSING
+  ) || null;
+
+  const refundApproved = complaints.some(
+    (c) => (c.decision || (c.adminNote || '').toUpperCase().includes('REFUND_APPROVED')) === 'REFUND_APPROVED' ||
+           (c.adminNote || '').toUpperCase().includes('REFUND_APPROVED')
+  );
+
+  const connectionFee = payment && payment.type === PAYMENT_TYPE.DEPOSIT
+    ? {
+        rate: extra.finance?.platformFeeRate ?? 0.1,
+        amount: extra.finance?.platformFee ?? 0,
+        recordedAmount: commission?.status === 'POSTED' ? Math.round(Number(commission.platformAmount || 0)) : 0,
+        status: commission?.status === 'POSTED'
+          ? 'RECORDED'
+          : (commission?.status === 'REVERSED' || payment.status === 'REFUNDED' || extra.escrow?.status === 'REFUNDED')
+            ? 'REVERSED'
+            : 'PENDING',
+        recordedAt: commission?.status === 'POSTED'
+          ? (commission.createdAt || (extra.escrow?.releasedAt ? new Date(extra.escrow.releasedAt) : null))
+          : null,
+        commissionId: commission ? String(commission._id) : null,
+      }
+    : null;
+
+  const orderEscrowActions = payment && payment.type === PAYMENT_TYPE.DEPOSIT && extra.escrow
+    ? escrowActions({
+        escrow: extra.escrow,
+        orderStatus: order.status,
+        openComplaint: Boolean(pendingComplaint),
+        depositPaid: payment.status === PAYMENT_STATUS.PAID,
+      })
+    : null;
+
   return {
     ...order.toPublic(),
     payment: payment ? payment.toPublic() : null,
     finance: extra.finance || null,
     escrow: extra.escrow || null,
+    escrowActions: orderEscrowActions,
+    connectionFee,
+    payoutStatus: isPaidOut ? 'PAID' : (extra.escrow?.payoutStatus || 'NONE'),
+    isPaidOut,
     assignments: [],
+    pendingComplaint: pendingComplaint ? pendingComplaint.toPublic() : null,
+    pendingContractorRequest: pendingContractorRequest ? pendingContractorRequest.toPublic() : null,
+    latestContractorRequest: latestContractorRequest ? latestContractorRequest.toPublic() : null,
+    latestComplaint: complaints[0] ? complaints[0].toPublic() : null,
+    refundApproved,
   };
 }
 
-async function listForCustomer(customerId) {
-  const rows = await Order.find({ customerId }).sort({ createdAt: -1 });
-  return rows
-    .filter((row) => row.status !== ORDER_STATUS.QUOTATION_ACCEPTED)
-    .map((row) => row.toPublic());
+function mapOrderStatusQuery(status) {
+  if (!status || status === 'ALL' || status === 'all') {
+    return { $ne: ORDER_STATUS.QUOTATION_ACCEPTED };
+  }
+  const statusLower = String(status).toLowerCase();
+  if (statusLower === 'processing' || statusLower === 'dang_xu_ly') {
+    return { $in: [ORDER_STATUS.DEPOSIT_PAID, 'DEPOSIT_PENDING'] };
+  }
+  if (statusLower === 'in_progress' || statusLower === 'dang_thi_cong') {
+    return { $in: [ORDER_STATUS.STARTED, ORDER_STATUS.IN_PROGRESS] };
+  }
+  if (statusLower === 'waiting' || statusLower === 'cho_nghiem_thu') {
+    return ORDER_STATUS.COMPLETED;
+  }
+  if (statusLower === 'completed' || statusLower === 'hoan_thanh') {
+    return ORDER_STATUS.CUSTOMER_ACCEPTED;
+  }
+  if (statusLower === 'cancelled' || statusLower === 'da_huy') {
+    return ORDER_STATUS.CANCELLED;
+  }
+  return status;
 }
 
-async function listForContractor(contractorId) {
-  const rows = await Order.find({ contractorId }).sort({ createdAt: -1 });
-  return rows
+function mapTimeRangeFilter(timeRange) {
+  if (!timeRange || timeRange === 'all') return null;
+  const now = new Date();
+  if (timeRange === '7d') {
+    return { $gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) };
+  }
+  if (timeRange === '30d') {
+    return { $gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) };
+  }
+  if (timeRange === '90d') {
+    return { $gte: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) };
+  }
+  if (timeRange === 'year') {
+    return { $gte: new Date(now.getFullYear(), 0, 1) };
+  }
+  return null;
+}
+
+async function listForCustomer(customerId, query = {}) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = {
+    customerId,
+    status: mapOrderStatusQuery(query.status),
+  };
+  if (query.search && String(query.search).trim()) {
+    filter.search = String(query.search).trim();
+  }
+  const timeFilter = mapTimeRangeFilter(query.timeRange);
+  if (timeFilter) {
+    filter.createdAt = timeFilter;
+  }
+  const sortDirection = query.sort === 'oldest' || query.sort === 'asc' ? 1 : -1;
+
+  const [total, rows] = await Promise.all([
+    Order.countDocuments(filter),
+    Order.find(filter).sort({ createdAt: sortDirection }).skip(skip).limit(limit),
+  ]);
+  const items = rows
     .filter((row) => row.status !== ORDER_STATUS.QUOTATION_ACCEPTED)
     .map((row) => row.toPublic());
+  const pagination = buildPaginationMeta(total, page, limit);
+  return { items, pagination };
+}
+
+async function listForContractor(contractorId, query = {}) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = {
+    contractorId,
+    status: mapOrderStatusQuery(query.status),
+  };
+  if (query.search && String(query.search).trim()) {
+    filter.search = String(query.search).trim();
+  }
+  const timeFilter = mapTimeRangeFilter(query.timeRange);
+  if (timeFilter) {
+    filter.createdAt = timeFilter;
+  }
+  const sortDirection = query.sort === 'oldest' || query.sort === 'asc' ? 1 : -1;
+
+  const [total, rows] = await Promise.all([
+    Order.countDocuments(filter),
+    Order.find(filter).sort({ createdAt: sortDirection }).skip(skip).limit(limit),
+  ]);
+  const items = rows
+    .filter((row) => row.status !== ORDER_STATUS.QUOTATION_ACCEPTED)
+    .map((row) => row.toPublic());
+  const pagination = buildPaginationMeta(total, page, limit);
+  return { items, pagination };
 }
 
 async function completeOrder(id, customerId) {
@@ -344,49 +513,250 @@ async function acceptCompletedJob(id, customerId) {
 }
 
 async function cancelOrder(id, user, reason = '') {
-  const order = await Order.findById(id);
-  if (!order) throw new ApiError(404, 'Order not found');
-  const uid = String(user.id);
-  const party = String(order.customerId) === uid || String(order.contractorId) === uid || user.role === 'ADMIN';
-  if (!party) throw new ApiError(403, 'You cannot cancel this order');
-  if (!CANCELLABLE_ORDER_STATUSES.includes(order.status)) {
-    throw new ApiError(409, 'Order can no longer be cancelled');
-  }
+  return withCancelLock(id, async () => {
+    const order = await Order.findById(id);
+    if (!order) throw new ApiError(404, 'Order not found');
+    const uid = String(user.id);
 
-  await runInTransaction(async (tx) => {
-    const deposit = await Payment.findOne({ orderId: order._id, type: PAYMENT_TYPE.DEPOSIT });
-    const actorIsCustomer = String(order.customerId) === uid;
-    const actorIsContractor = String(order.contractorId) === uid;
-    if (deposit && deposit.status === PAYMENT_STATUS.PAID) {
-      if (actorIsContractor) {
-        await escrowService.refundDeposit(order._id, user.id, reason || 'Contractor cancelled');
-      } else if (actorIsCustomer) {
-        await escrowService.holdAfterCustomerCancel(order._id, user, reason || 'Customer cancelled after deposit');
-      }
-    } else if (deposit) {
-      await escrowService.holdAfterCustomerCancel(order._id, user, reason || 'Cancelled before deposit');
+    // Contractor cannot unilaterally cancel repair order after accepting responsibility (BR-074-080)
+    if (String(order.contractorId) === uid && user.role !== 'ADMIN') {
+      throw new ApiError(403, 'Contractors cannot cancel repair orders once accepted. Please contact Admin or open a complaint.');
     }
 
-    order.status = ORDER_STATUS.CANCELLED;
-    order.cancelReason = reason || 'Cancelled';
-    order.cancelledBy = user.id;
-    order.cancelledAt = new Date();
-    await order.save(tx);
-    await RepairRequest.findByIdAndUpdate(order.requestId, { status: REQUEST_STATUS.CANCELLED }, tx);
+    const isCustomer = String(order.customerId) === uid;
+    const isAdmin = user.role === 'ADMIN';
+    if (!isCustomer && !isAdmin) {
+      throw new ApiError(403, 'You cannot cancel this order');
+    }
+
+    if (!CANCELLABLE_ORDER_STATUSES.includes(order.status) || order.status === ORDER_STATUS.CANCELLED) {
+      throw new ApiError(409, 'Order can no longer be cancelled once started or completed');
+    }
+
+    if (await escrowService.hasOpenComplaint(order._id)) {
+      throw new ApiError(409, 'Order cannot be cancelled while a complaint is open');
+    }
+
+    const trimmedReason = (reason || '').trim();
+    if (isCustomer && trimmedReason.length < 4) {
+      throw new ApiError(400, 'Cancellation reason is required (at least 4 characters)');
+    }
+
+    await runInTransaction(async (tx) => {
+      if (order.pgId) {
+        const { db } = require('../repositories/pgContext');
+        await (tx && tx.$queryRawUnsafe ? tx : db()).$queryRawUnsafe(
+          `SELECT id FROM service_orders WHERE id = $1::bigint FOR UPDATE`,
+          String(order.pgId)
+        );
+      }
+      const liveOrder = await Order.findById(order._id);
+      if (!liveOrder) throw new ApiError(404, 'Order not found');
+      if (liveOrder.status === ORDER_STATUS.CANCELLED) {
+        throw new ApiError(409, 'Order is already cancelled');
+      }
+      if (!CANCELLABLE_ORDER_STATUSES.includes(liveOrder.status)) {
+        throw new ApiError(409, 'Order can no longer be cancelled');
+      }
+
+      const deposit = await Payment.findOne({ orderId: liveOrder._id, type: PAYMENT_TYPE.DEPOSIT });
+      if (deposit && deposit.status === PAYMENT_STATUS.PAID) {
+        if (isCustomer) {
+          await escrowService.forfeitDepositOnCustomerCancel(liveOrder, deposit, user, trimmedReason, tx);
+        } else if (isAdmin) {
+          await escrowService.holdAfterCustomerCancel(liveOrder._id, user, trimmedReason || 'Admin cancelled');
+        }
+      } else if (deposit) {
+        await escrowService.holdAfterCustomerCancel(liveOrder._id, user, trimmedReason || 'Cancelled before deposit');
+      }
+
+      liveOrder.status = ORDER_STATUS.CANCELLED;
+      liveOrder.cancelReason = trimmedReason || 'Cancelled';
+      liveOrder.cancelledBy = user.id;
+      liveOrder.cancelledAt = new Date();
+      await liveOrder.save(tx);
+      await RepairRequest.findByIdAndUpdate(liveOrder.requestId, { status: REQUEST_STATUS.CANCELLED }, tx);
+    });
+
+    const other = String(order.customerId) === uid ? order.contractorId : order.customerId;
+    const otherIsCustomer = String(other) === String(order.customerId);
+    await notify({
+      userId: other,
+      title: 'Order cancelled',
+      message: `${order.title} · ${order.orderCode || ''}`,
+      type: NOTIFICATION_TYPE.STATUS_UPDATE,
+      link: otherIsCustomer ? `/customer/orders/${order._id}` : `/contractor/orders/${order._id}`,
+      meta: { orderId: String(order._id), status: ORDER_STATUS.CANCELLED },
+    });
+
+    const fresh = await Order.findById(id);
+    return (fresh || order).toPublic();
+  });
+}
+
+async function requestContractorDecline(orderId, user, { reason, description }) {
+  const order = await Order.findById(orderId);
+  if (!order) throw new ApiError(404, 'Order not found');
+  if (String(order.contractorId) !== String(user.id)) {
+    throw new ApiError(403, 'Chỉ nhà thầu phụ trách đơn mới có thể gửi yêu cầu từ chối nhận việc');
+  }
+  if (
+    order.status === ORDER_STATUS.COMPLETED ||
+    order.status === ORDER_STATUS.CUSTOMER_ACCEPTED ||
+    order.status === ORDER_STATUS.CANCELLED
+  ) {
+    throw new ApiError(409, 'Không thể gửi yêu cầu từ chối cho đơn đã kết thúc hoặc đã hủy');
+  }
+  if (order.status !== ORDER_STATUS.DEPOSIT_PAID && order.status !== ORDER_STATUS.QUOTATION_ACCEPTED) {
+    throw new ApiError(409, 'Đơn thi công đã được nhận hoặc đã bắt đầu tiến độ. Vui lòng sử dụng chức năng Báo sự cố');
+  }
+
+  const existing = await Complaint.find({
+    orderId: order._id,
+    createdBy: user.id,
+    status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.PROCESSING] },
+  });
+  if (existing.length > 0) {
+    throw new ApiError(409, 'Đang có yêu cầu hủy đơn / hỗ trợ cho đơn này đang chờ Admin xử lý', {
+      code: 'COMPLAINT_ALREADY_PENDING',
+    });
+  }
+
+  const complaintReason = `[Yêu cầu hủy công việc] ${reason}`.slice(0, 80);
+  const complaintDescription = description ? `${description}` : reason;
+
+  const complaint = await Complaint.create({
+    orderId: order._id,
+    createdBy: user.id,
+    againstUser: order.customerId,
+    reason: complaintReason,
+    description: complaintDescription,
+    attachments: [],
+    status: COMPLAINT_STATUS.OPEN,
   });
 
-  const other = String(order.customerId) === uid ? order.contractorId : order.customerId;
-  const otherIsCustomer = String(other) === String(order.customerId);
+  await escrowService.freezeIfComplaint(order._id);
+
+  const admins = await findUsersByRole('ADMIN');
+  await Promise.all(
+    (admins || []).map((admin) =>
+      notify({
+        userId: admin._id,
+        title: 'Đội thợ yêu cầu hủy công việc',
+        message: `Đơn ${order.orderCode || order.title}: Đội thợ yêu cầu hủy công việc. Lý do: ${reason}`,
+        type: NOTIFICATION_TYPE.NEW_COMPLAINT,
+        link: `/complaints/${complaint._id}`,
+        meta: { complaintId: String(complaint._id), orderId: String(order._id) },
+      }).catch(() => {})
+    )
+  );
+
   await notify({
-    userId: other,
-    title: 'Order cancelled',
-    message: order.title,
-    type: NOTIFICATION_TYPE.STATUS_UPDATE,
-    link: otherIsCustomer ? `/customer/orders/${order._id}` : `/contractor/orders/${order._id}`,
-    meta: { orderId: String(order._id) },
+    userId: order.customerId,
+    title: 'Đơn thi công đang được Admin xem xét',
+    message: `Đơn ${order.orderCode || order.title}: Đội thợ đã gửi yêu cầu hủy công việc. Admin đang xem xét xử lý tiền cọc của bạn.`,
+    type: NOTIFICATION_TYPE.NEW_COMPLAINT,
+    link: `/customer/orders/${order._id}`,
+    meta: { complaintId: String(complaint._id), orderId: String(order._id) },
+  }).catch(() => {});
+
+  await writeAudit({
+    actorId: user.id,
+    actorRole: user.role,
+    action: AUDIT_ACTION.COMPLAINT_CREATED,
+    entityType: 'Complaint',
+    entityId: complaint._id,
+    meta: {
+      actionType: 'CONTRACTOR_CANCEL_REQUEST',
+      orderId: String(order._id),
+      orderCode: order.orderCode,
+      reason,
+    },
   });
 
-  return order.toPublic();
+  return complaint.toPublic();
+}
+
+async function requestContractorIssue(orderId, user, { reason, description, attachments = [] }) {
+  const order = await Order.findById(orderId);
+  if (!order) throw new ApiError(404, 'Order not found');
+  if (String(order.contractorId) !== String(user.id)) {
+    throw new ApiError(403, 'Chỉ nhà thầu phụ trách đơn mới có thể gửi yêu cầu hỗ trợ');
+  }
+  if (
+    order.status === ORDER_STATUS.COMPLETED ||
+    order.status === ORDER_STATUS.CUSTOMER_ACCEPTED ||
+    order.status === ORDER_STATUS.CANCELLED
+  ) {
+    throw new ApiError(409, 'Không thể gửi yêu cầu hỗ trợ cho đơn đã kết thúc hoặc đã hủy');
+  }
+  if (order.status !== ORDER_STATUS.STARTED && order.status !== ORDER_STATUS.IN_PROGRESS) {
+    throw new ApiError(409, 'Chức năng báo sự cố chỉ áp dụng khi đơn đang thực hiện thi công');
+  }
+
+  const existing = await Complaint.find({
+    orderId: order._id,
+    createdBy: user.id,
+    status: { $in: [COMPLAINT_STATUS.OPEN, COMPLAINT_STATUS.PROCESSING] },
+  });
+  if (existing.length > 0) {
+    throw new ApiError(409, 'Đang có yêu cầu hỗ trợ cho đơn này đang chờ Admin xử lý', {
+      code: 'COMPLAINT_ALREADY_PENDING',
+    });
+  }
+
+  const complaintReason = `[Báo sự cố thi công] ${reason}`.slice(0, 80);
+
+  const complaint = await Complaint.create({
+    orderId: order._id,
+    createdBy: user.id,
+    againstUser: order.customerId,
+    reason: complaintReason,
+    description,
+    attachments: attachments || [],
+    status: COMPLAINT_STATUS.OPEN,
+  });
+
+  await escrowService.freezeIfComplaint(order._id);
+
+  const admins = await findUsersByRole('ADMIN');
+  await Promise.all(
+    (admins || []).map((admin) =>
+      notify({
+        userId: admin._id,
+        title: 'Nhà thầu báo sự cố thi công',
+        message: `Đơn ${order.orderCode || order.title}: Nhà thầu yêu cầu Admin hỗ trợ sự cố: ${reason}`,
+        type: NOTIFICATION_TYPE.NEW_COMPLAINT,
+        link: `/complaints/${complaint._id}`,
+        meta: { complaintId: String(complaint._id), orderId: String(order._id) },
+      }).catch(() => {})
+    )
+  );
+
+  await notify({
+    userId: order.customerId,
+    title: 'Đơn thi công đang được Admin xem xét',
+    message: `Đơn ${order.orderCode || order.title}: Nhà thầu đã báo cáo sự cố thi công. Admin đang tiến hành xem xét và hỗ trợ.`,
+    type: NOTIFICATION_TYPE.NEW_COMPLAINT,
+    link: `/customer/orders/${order._id}`,
+    meta: { complaintId: String(complaint._id), orderId: String(order._id) },
+  }).catch(() => {});
+
+  await writeAudit({
+    actorId: user.id,
+    actorRole: user.role,
+    action: AUDIT_ACTION.COMPLAINT_CREATED,
+    entityType: 'Complaint',
+    entityId: complaint._id,
+    meta: {
+      actionType: 'CONTRACTOR_ISSUE_REQUEST',
+      orderId: String(order._id),
+      orderCode: order.orderCode,
+      reason,
+    },
+  });
+
+  return complaint.toPublic();
 }
 
 async function getBundleByQuotation(quotationId) {
@@ -410,6 +780,8 @@ module.exports = {
   listForContractor,
   completeOrder,
   cancelOrder,
+  requestContractorDecline,
+  requestContractorIssue,
   getBundleByQuotation,
   assertParty,
   emitOrder,

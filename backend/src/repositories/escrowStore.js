@@ -48,7 +48,13 @@ async function lockByPayment(payment, tx) {
 }
 
 async function compareAndSetMetadata(payment, fromStatus, finance, escrow, tx, paymentPatch) {
-  const meta = { ...(payment.metadata || {}), finance, escrow, mock: true };
+  const meta = {
+    ...(payment.metadata || {}),
+    finance,
+    escrow,
+    mock: true,
+    mockRefund: Boolean(escrow.mockRefund || (payment.metadata && payment.metadata.mockRefund)),
+  };
   if (paymentPatch && paymentPatch.status) payment.status = paymentPatch.status;
   if (paymentPatch && paymentPatch.refundedAt) payment.refundedAt = paymentPatch.refundedAt;
   if (!payment.pgId) {

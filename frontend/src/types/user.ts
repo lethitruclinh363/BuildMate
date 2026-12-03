@@ -1,1 +1,1 @@
-export type { UserRole, UserStatus, User, ApiResponse, AuthPayload } from '@buildmate/shared/types/user';
+export type { UserRole, UserStatus, User, ApiResponse, AuthPayload, PaginationMeta } from '@buildmate/shared/types/user';

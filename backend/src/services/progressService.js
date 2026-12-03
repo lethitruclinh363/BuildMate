@@ -67,6 +67,25 @@ async function recordProgress(orderId, user, payload) {
     }
     throw new ApiError(409, 'Invalid progress transition');
   }
+  const { Complaint } = require('../repositories/commerceAccess');
+  const complaints = await Complaint.find({ orderId: order._id });
+  const isRefundApproved = complaints.some(
+    (c) => (c.decision || (c.adminNote || '').toUpperCase().includes('REFUND_APPROVED')) === 'REFUND_APPROVED' ||
+           (c.adminNote || '').toUpperCase().includes('REFUND_APPROVED')
+  );
+  if (isRefundApproved) {
+    throw new ApiError(409, 'Không thể nhận hoặc cập nhật tiến độ cho đơn đã được Admin duyệt hủy');
+  }
+  const isPendingDecline = complaints.some(
+    (c) => (c.status === 'OPEN' || c.status === 'PROCESSING') &&
+           (String(c.createdBy) === String(order.contractorId) ||
+            String(c.reason || '').startsWith('[Yêu cầu hủy') ||
+            String(c.reason || '').startsWith('[Từ chối nhận việc]'))
+  );
+  if (isPendingDecline) {
+    throw new ApiError(409, 'Không thể bắt đầu thi công khi đang có yêu cầu hủy đơn chờ Admin duyệt');
+  }
+
   if (nextStatus === PROGRESS_STATUS.STARTED) {
     const deposit = await Payment.findOne({ orderId: order._id, type: PAYMENT_TYPE.DEPOSIT });
     if (deposit) {

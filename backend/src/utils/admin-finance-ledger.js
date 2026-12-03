@@ -16,6 +16,19 @@ function emptyLedger() {
     payoutPendingAmount: 0,
     paidOutAmount: 0,
     platformFeePosted: 0,
+    platformFeeCompleted: 0,
+    platformFeeCancelled: 0,
+    platformFeeTotal: 0,
+    pendingConnectionFees: 0,
+    connectionFeesRecordedCount: 0,
+    connectionFeesPendingCount: 0,
+    connectionFeesReversedCount: 0,
+    contractorHoldCompleted: 0,
+    contractorHoldCancelled: 0,
+    contractorHoldTotal: 0,
+    forfeitedDeposit: 0,
+    settledCompletedDeposit: 0,
+    simulatedRefundTotal: 0,
     materialGmv: 0,
     mock: true,
   };
@@ -39,6 +52,12 @@ function addDepositRow(ledger, { finance = {}, escrow = {}, paymentStatus, inclu
   if (status === ESCROW_STATUS.RELEASE_PENDING) {
     ledger.payoutPendingAmount += roundVnd(escrow.contractorHoldAmount);
   }
+  if (status === ESCROW_STATUS.CANCELLED_SETTLED) {
+    ledger.forfeitedDeposit += roundVnd(finance.depositAmount || escrow.grossAmount);
+  }
+  if (status === ESCROW_STATUS.RELEASED) {
+    ledger.settledCompletedDeposit += roundVnd(finance.depositAmount || escrow.grossAmount);
+  }
   ledger.paidOutAmount += roundVnd(escrow.releasedAmount);
   return ledger;
 }
@@ -56,6 +75,7 @@ function escrowActions({ escrow, orderStatus, openComplaint, depositPaid }) {
     ESCROW_STATUS.FROZEN,
     ESCROW_STATUS.RELEASE_PENDING,
     ESCROW_STATUS.REFUND_PENDING,
+    ESCROW_STATUS.CANCELLED_SETTLED,
   ].includes(escrow.status);
   return {
     canPayout: payout.ok,

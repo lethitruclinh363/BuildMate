@@ -11,6 +11,7 @@ const { LIVE_CATALOG_STATUSES } = require('../models/CatalogService');
 const { CatalogService } = require('../repositories/offeringAccess');
 const { requirePlace } = require('../utils/geo');
 const locationCorrection = require('./locationCorrection.service');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
 
 const REPLAY_WINDOW_MS = 45 * 1000;
 const replayLocks = new Map();
@@ -58,21 +59,40 @@ async function populateCards(requests) {
   const userIds = [...new Set(list.flatMap((row) => [row.customerId, row.contractorId].filter(Boolean).map(String)))];
   const storeIds = [...new Set(list.map((row) => row.storeId).filter(Boolean).map(String))];
   const requestIds = list.map((row) => row._id).filter(Boolean);
-  const [users, stores, rooms] = await Promise.all([
+  const contractorUserIds = [...new Set(list.map((row) => row.contractorId).filter(Boolean).map(String))];
+  const [users, stores, rooms, contractorProfiles, contractorStores] = await Promise.all([
     findUsersByIds(userIds),
     storeIds.length ? Store.find({ _id: { $in: storeIds } }) : [],
     requestIds.length ? ChatRoom.find({ requestId: { $in: requestIds } }) : [],
+    contractorUserIds.length ? ContractorProfile.find({ userId: { $in: contractorUserIds } }) : [],
+    contractorUserIds.length ? Store.find({ contractorId: { $in: contractorUserIds } }) : [],
   ]);
   const userById = new Map(users.map((user) => [String(user._id), user]));
   const storeById = new Map(stores.map((store) => [String(store._id), store]));
   const roomByRequest = new Map(rooms.map((room) => [String(room.requestId), room]));
-  return list.map((request) => ({
-    ...request.toPublic(),
-    customer: userById.get(String(request.customerId))?.toPublic() || null,
-    contractor: userById.get(String(request.contractorId))?.toPublic() || null,
-    store: request.storeId ? storeById.get(String(request.storeId))?.toPublic() || null : null,
-    roomId: roomByRequest.get(String(request._id))?._id || null,
-  }));
+  const profileByContractor = new Map(contractorProfiles.map((p) => [String(p.userId), p]));
+  const storeByContractor = new Map(contractorStores.map((s) => [String(s.contractorId), s]));
+  return list.map((request) => {
+    const contractorUser = userById.get(String(request.contractorId));
+    const contractorProfile = profileByContractor.get(String(request.contractorId));
+    const contractorStore = storeByContractor.get(String(request.contractorId));
+    const contractorPublicName = contractorProfile?.businessName || contractorStore?.name || contractorUser?.name || '';
+    const contractorAvatar = contractorStore?.avatar || contractorStore?.logo || contractorUser?.avatar || '';
+
+    return {
+      ...request.toPublic(),
+      customer: userById.get(String(request.customerId))?.toPublic() || null,
+      contractor: contractorUser ? {
+        ...(contractorUser.toPublic ? contractorUser.toPublic() : contractorUser),
+        name: contractorPublicName,
+        businessName: contractorProfile?.businessName || '',
+        avatar: contractorAvatar,
+        verified: contractorProfile?.verificationStatus === VERIFICATION_STATUS.APPROVED,
+      } : null,
+      store: request.storeId ? storeById.get(String(request.storeId))?.toPublic() || null : null,
+      roomId: roomByRequest.get(String(request._id))?._id || null,
+    };
+  });
 }
 
 async function populateCard(request) {
@@ -183,14 +203,28 @@ async function createRequest(customerId, payload) {
   });
 }
 
-async function listMine(customerId) {
-  const rows = await RepairRequest.find({ customerId }).sort({ createdAt: -1 });
-  return populateCards(rows);
+async function listMine(customerId, query = {}) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { customerId };
+  const [total, rows] = await Promise.all([
+    RepairRequest.countDocuments(filter),
+    RepairRequest.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+  ]);
+  const items = await populateCards(rows);
+  const pagination = buildPaginationMeta(total, page, limit);
+  return { items, pagination };
 }
 
-async function listReceived(contractorId) {
-  const rows = await RepairRequest.find({ contractorId }).sort({ createdAt: -1 });
-  return populateCards(rows);
+async function listReceived(contractorId, query = {}) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { contractorId };
+  const [total, rows] = await Promise.all([
+    RepairRequest.countDocuments(filter),
+    RepairRequest.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+  ]);
+  const items = await populateCards(rows);
+  const pagination = buildPaginationMeta(total, page, limit);
+  return { items, pagination };
 }
 
 async function getById(id, user) {

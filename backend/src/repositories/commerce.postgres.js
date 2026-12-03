@@ -91,6 +91,19 @@ function matches(doc, filter) {
   return Object.entries(filter || {}).every(([key, value]) => {
     if (key === '$or') return value.some((part) => matches(doc, part));
     if (key === '_id') return matchValue(doc._id, value);
+    if (key === 'search' && typeof value === 'string' && value.trim()) {
+      const q = value.trim().toLowerCase();
+      const code = String(doc.orderCode || doc.code || '').toLowerCase();
+      const title = String(doc.title || '').toLowerCase();
+      const contractor = String(doc.contractor?.name || doc.contractorName || '').toLowerCase();
+      return code.includes(q) || title.includes(q) || contractor.includes(q);
+    }
+    if (key === 'createdAt' && value && typeof value === 'object') {
+      const docTime = new Date(doc.createdAt).getTime();
+      if (value.$gte && docTime < new Date(value.$gte).getTime()) return false;
+      if (value.$lte && docTime > new Date(value.$lte).getTime()) return false;
+      return true;
+    }
     return matchValue(valueAt(doc, key), value);
   });
 }
@@ -111,16 +124,20 @@ function sortRows(rows, spec) {
 }
 
 function chain(loader) {
-  const state = { sort: null, lean: false, limit: null };
+  const state = { sort: null, lean: false, limit: null, skip: 0, pagedByDb: false, sortedByDb: false };
   const exec = async () => {
     let rows = await loader(state);
-    if (state.sort) rows = sortRows(rows, state.sort);
-    if (state.limit != null) rows = rows.slice(0, state.limit);
+    if (state.sort && !state.sortedByDb) rows = sortRows(rows, state.sort);
+    if (!state.pagedByDb) {
+      if (state.skip) rows = rows.slice(state.skip);
+      if (state.limit != null) rows = rows.slice(0, state.limit);
+    }
     if (state.lean) rows = rows.map((row) => (row.toPlain ? row.toPlain() : row));
     return rows;
   };
   const query = {
     sort(value) { state.sort = value; return query; },
+    skip(value) { state.skip = Math.max(0, Number(value) || 0); return query; },
     limit(value) { state.limit = Number(value); return query; },
     select() { return query; },
     lean() { state.lean = true; return query; },
@@ -249,9 +266,16 @@ const orderInclude = {
   locations: true,
   quotations: { select: { legacy_mongo_id: true } },
   repair_requests: { select: { legacy_mongo_id: true } },
-  stores: { select: { legacy_mongo_id: true } },
-  users_service_orders_customer_user_idTousers: { select: { legacy_mongo_id: true } },
-  users_service_orders_contractor_user_idTousers: { select: { legacy_mongo_id: true } },
+  stores: { select: { legacy_mongo_id: true, name: true } },
+  users_service_orders_customer_user_idTousers: { select: { legacy_mongo_id: true, full_name: true, avatar_url: true } },
+  users_service_orders_contractor_user_idTousers: {
+    select: {
+      legacy_mongo_id: true,
+      full_name: true,
+      avatar_url: true,
+      contractor_profiles_contractor_profiles_user_idTousers: { select: { business_name: true } },
+    },
+  },
   users_service_orders_cancelled_byTousers: { select: { legacy_mongo_id: true } },
 };
 
@@ -278,8 +302,14 @@ class PgOrder {
       status: this.status,
       paymentStatus: this.paymentStatus,
       cancelReason: this.cancelReason || '',
+      cancelledBy: this.cancelledBy || null,
       cancelledAt: this.cancelledAt || null,
       completedAt: this.completedAt || null,
+      customer: this.customer || null,
+      contractor: this.contractor || null,
+      customerName: this.customerName || this.customer?.name || '',
+      contractorName: this.contractorName || this.contractor?.businessName || this.contractor?.name || '',
+      storeName: this.storeName || '',
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
@@ -297,6 +327,10 @@ class PgOrder {
 
 function orderFromRow(row) {
   const location = locationOf(row);
+  const contractorUser = row.users_service_orders_contractor_user_idTousers;
+  const customerUser = row.users_service_orders_customer_user_idTousers;
+  const contractorProfile = contractorUser?.contractor_profiles_contractor_profiles_user_idTousers;
+  const contractorBusinessName = contractorProfile?.business_name || contractorUser?.full_name || '';
   return new PgOrder({
     pgId: row.id,
     locationPgId: row.location_id,
@@ -304,9 +338,14 @@ function orderFromRow(row) {
     orderCode: row.order_code,
     quotationId: row.quotations?.legacy_mongo_id || '',
     requestId: row.repair_requests?.legacy_mongo_id || '',
-    customerId: row.users_service_orders_customer_user_idTousers?.legacy_mongo_id || '',
-    contractorId: row.users_service_orders_contractor_user_idTousers?.legacy_mongo_id || '',
+    customerId: customerUser?.legacy_mongo_id || '',
+    contractorId: contractorUser?.legacy_mongo_id || '',
+    customer: customerUser ? { id: customerUser.legacy_mongo_id, name: customerUser.full_name, avatar: customerUser.avatar_url } : null,
+    contractor: contractorUser ? { id: contractorUser.legacy_mongo_id, name: contractorBusinessName || contractorUser.full_name, businessName: contractorBusinessName, avatar: contractorUser.avatar_url } : null,
+    customerName: customerUser?.full_name || '',
+    contractorName: contractorBusinessName || contractorUser?.full_name || '',
     storeId: row.stores?.legacy_mongo_id || null,
+    storeName: row.stores?.name || '',
     title: row.title,
     description: row.description || '',
     location: location || { type: 'Point', coordinates: [105.746, 10.045] },
@@ -755,8 +794,8 @@ async function persistProgress(doc, tx) {
 const reviewInclude = {
   service_orders: { select: { legacy_mongo_id: true, title: true, order_code: true, status: true } },
   material_orders: { select: { legacy_mongo_id: true, order_code: true, status: true } },
-  users_reviews_customer_user_idTousers: { select: { legacy_mongo_id: true } },
-  users_reviews_target_user_idTousers: { select: { legacy_mongo_id: true } },
+  users_reviews_customer_user_idTousers: { select: { legacy_mongo_id: true, full_name: true, avatar_url: true } },
+  users_reviews_target_user_idTousers: { select: { legacy_mongo_id: true, full_name: true, avatar_url: true } },
   review_media: { orderBy: { sort_order: 'asc' } },
 };
 
@@ -765,15 +804,24 @@ class PgReview {
     Object.assign(this, data);
     this.images = [...(data.images || [])];
     this.rating = num(data.rating);
+    this.materialRequirementId = legacyOf(data.materialRequirementId) || '';
   }
 
   toPublic() {
     return {
       id: this._id,
       orderId: legacyOf(this.orderId),
+      orderCode: this.orderCode || '',
+      orderStatus: this.orderStatus || '',
+      jobTitle: this.jobTitle || '',
       materialOrderId: legacyOf(this.materialOrderId),
+      materialRequirementId: this.materialRequirementId || '',
       customerId: legacyOf(this.customerId),
+      customerName: this.customerName || '',
+      customerAvatar: this.customerAvatar || '',
       targetUserId: legacyOf(this.targetUserId),
+      targetName: this.targetName || '',
+      targetAvatar: this.targetAvatar || '',
       targetType: this.targetType,
       rating: this.rating,
       comment: this.comment || '',
@@ -803,8 +851,13 @@ function reviewFromRow(row) {
     materialOrderId: row.material_orders?.legacy_mongo_id || '',
     orderCode: row.material_orders?.order_code || row.service_orders?.order_code || '',
     orderStatus: row.material_orders?.status || row.service_orders?.status || '',
+    jobTitle: row.service_orders?.title || '',
     customerId: row.users_reviews_customer_user_idTousers?.legacy_mongo_id || '',
+    customerName: row.users_reviews_customer_user_idTousers?.full_name || '',
+    customerAvatar: row.users_reviews_customer_user_idTousers?.avatar_url || '',
     targetUserId: row.users_reviews_target_user_idTousers?.legacy_mongo_id || '',
+    targetName: row.users_reviews_target_user_idTousers?.full_name || '',
+    targetAvatar: row.users_reviews_target_user_idTousers?.avatar_url || '',
     targetType: row.target_type,
     rating: row.rating,
     comment: row.comment || '',
@@ -819,7 +872,23 @@ function reviewFromRow(row) {
 }
 
 async function allReviews() {
-  return (await prisma.reviews.findMany({ include: reviewInclude })).map(reviewFromRow);
+  const rows = await prisma.reviews.findMany({ include: reviewInclude });
+  let mrlMap = new Map();
+  try {
+    const mrlRows = await prisma.$queryRawUnsafe(
+      'SELECT r.id, COALESCE(mrl.legacy_mongo_id, mrl.id::text) AS mrl_id FROM reviews r JOIN material_requirement_lists mrl ON r.material_requirement_list_id = mrl.id WHERE r.material_requirement_list_id IS NOT NULL'
+    );
+    mrlMap = new Map((mrlRows || []).map((r) => [String(r.id), String(r.mrl_id)]));
+  } catch {
+    // ignore
+  }
+  return rows.map((r) => {
+    const item = reviewFromRow(r);
+    if (mrlMap.has(String(r.id))) {
+      item.materialRequirementId = mrlMap.get(String(r.id));
+    }
+    return item;
+  });
 }
 
 async function persistReview(doc, tx) {
@@ -828,39 +897,111 @@ async function persistReview(doc, tx) {
   const target = await userId(doc.targetUserId, tx);
   let serviceOrderId = null;
   let materialOrderId = null;
-  if (doc.materialOrderId) {
+  let materialRequirementListId = null;
+  let mrlPublicId = null;
+  if (doc.materialRequirementId) {
+    const mrlRows = await db.$queryRawUnsafe(
+      'SELECT id, legacy_mongo_id FROM material_requirement_lists WHERE id::text = $1 OR legacy_mongo_id = $1 LIMIT 1',
+      String(doc.materialRequirementId)
+    );
+    if (!mrlRows || mrlRows.length === 0 || !customer || !target) {
+      throw new Error('Review material list or party is not in PostgreSQL');
+    }
+    materialRequirementListId = mrlRows[0].id;
+    mrlPublicId = mrlRows[0].legacy_mongo_id || String(mrlRows[0].id);
+  } else if (doc.materialOrderId) {
     const materialOrder = await db.material_orders.findFirst({
       where: { legacy_mongo_id: legacyOf(doc.materialOrderId) },
       select: { id: true },
     });
     if (!materialOrder || !customer || !target) throw new Error('Review material order or party is not in PostgreSQL');
     materialOrderId = materialOrder.id;
-  } else {
+  } else if (doc.orderId) {
     const order = await db.service_orders.findFirst({ where: { legacy_mongo_id: legacyOf(doc.orderId) }, select: { id: true } });
     if (!order || !customer || !target) throw new Error('Review order or party is not in PostgreSQL');
     serviceOrderId = order.id;
   }
-  const data = {
-    service_order_id: serviceOrderId,
-    material_order_id: materialOrderId,
-    customer_user_id: customer,
-    target_user_id: target,
-    target_type: doc.targetType,
-    rating: Math.round(num(doc.rating)),
-    comment: text(doc.comment, 1000),
-    contractor_reply: text(doc.contractorReply, 500),
-    replied_at: doc.repliedAt || null,
-    reported_at: doc.reportedAt || null,
-    report_reason: text(doc.reportReason, 500),
-    updated_at: new Date(),
-  };
-  const row = doc.pgId
-    ? await db.reviews.update({ where: { id: doc.pgId }, data })
-    : await db.reviews.create({
-        data: { ...data, legacy_mongo_id: doc._id || newId(), created_at: doc.createdAt || new Date() },
-      });
+
+  let row;
+  if (doc.pgId) {
+    const res = await db.$queryRawUnsafe(
+      `UPDATE reviews SET
+        service_order_id = $1,
+        material_order_id = $2,
+        material_requirement_list_id = $3,
+        customer_user_id = $4,
+        target_user_id = $5,
+        target_type = $6,
+        rating = $7,
+        comment = $8,
+        contractor_reply = $9,
+        replied_at = $10,
+        reported_at = $11,
+        report_reason = $12,
+        updated_at = $13
+      WHERE id = $14
+      RETURNING id, legacy_mongo_id`,
+      serviceOrderId,
+      materialOrderId,
+      materialRequirementListId,
+      customer,
+      target,
+      doc.targetType,
+      Math.round(num(doc.rating)),
+      text(doc.comment, 1000),
+      text(doc.contractorReply, 500),
+      doc.repliedAt || null,
+      doc.reportedAt || null,
+      text(doc.reportReason, 500),
+      new Date(),
+      doc.pgId
+    );
+    row = res[0];
+  } else {
+    const legacyMongoId = doc._id || newId();
+    const createdAt = doc.createdAt || new Date();
+    const res = await db.$queryRawUnsafe(
+      `INSERT INTO reviews (
+        legacy_mongo_id,
+        service_order_id,
+        material_order_id,
+        material_requirement_list_id,
+        customer_user_id,
+        target_user_id,
+        target_type,
+        rating,
+        comment,
+        contractor_reply,
+        replied_at,
+        reported_at,
+        report_reason,
+        created_at,
+        updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      RETURNING id, legacy_mongo_id`,
+      legacyMongoId,
+      serviceOrderId,
+      materialOrderId,
+      materialRequirementListId,
+      customer,
+      target,
+      doc.targetType,
+      Math.round(num(doc.rating)),
+      text(doc.comment, 1000),
+      text(doc.contractorReply, 500),
+      doc.repliedAt || null,
+      doc.reportedAt || null,
+      text(doc.reportReason, 500),
+      createdAt,
+      new Date()
+    );
+    row = res[0];
+  }
   doc.pgId = row.id;
   doc._id = row.legacy_mongo_id || doc._id;
+  if (mrlPublicId) {
+    doc.materialRequirementId = mrlPublicId;
+  }
   await db.review_media.deleteMany({ where: { review_id: row.id } });
   for (let index = 0; index < (doc.images || []).length; index += 1) {
     if (!doc.images[index]) continue;
@@ -869,10 +1010,31 @@ async function persistReview(doc, tx) {
 }
 
 const complaintInclude = {
-  service_orders: { select: { legacy_mongo_id: true } },
-  users_complaints_created_by_user_idTousers: { select: { legacy_mongo_id: true } },
-  users_complaints_against_user_idTousers: { select: { legacy_mongo_id: true } },
-  users_complaints_admin_user_idTousers: { select: { legacy_mongo_id: true } },
+  service_orders: {
+    select: {
+      legacy_mongo_id: true,
+      order_code: true,
+      title: true,
+      status: true,
+      users_service_orders_contractor_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+      users_service_orders_customer_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+    },
+  },
+  users_complaints_created_by_user_idTousers: {
+    select: {
+      legacy_mongo_id: true,
+      full_name: true,
+      roles: { select: { code: true } },
+    },
+  },
+  users_complaints_against_user_idTousers: {
+    select: {
+      legacy_mongo_id: true,
+      full_name: true,
+      roles: { select: { code: true } },
+    },
+  },
+  users_complaints_admin_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
   complaint_attachments: { orderBy: { sort_order: 'asc' } },
 };
 
@@ -882,10 +1044,43 @@ class PgComplaint {
     this.attachments = [...(data.attachments || [])];
   }
 
+  get decision() {
+    if (this._decision) return this._decision;
+    const note = (this.adminNote || '').toUpperCase();
+    if (note.includes('REFUND_APPROVED')) return 'REFUND_APPROVED';
+    if (note.includes('REJECTED')) return 'REJECTED';
+    return null;
+  }
+
+  set decision(val) {
+    this._decision = val;
+  }
+
+  get outcome() {
+    return this.decision;
+  }
+
+  set outcome(val) {
+    this._decision = val;
+  }
+
   toPublic() {
     return {
       id: this._id,
+      pgId: this.pgId != null ? Number(this.pgId) : undefined,
+      code: this.pgId ? `KN-${String(this.pgId).padStart(6, '0')}` : `KN-${String(this._id || '').slice(-6).toUpperCase()}`,
       orderId: legacyOf(this.orderId),
+      orderCode: this.orderCode || '',
+      orderTitle: this.orderTitle || '',
+      orderStatus: this.orderStatus || '',
+      contractorName: this.contractorName || '',
+      contractorId: this.contractorId || '',
+      customerName: this.customerName || '',
+      customerId: this.customerId || '',
+      createdByName: this.createdByName || '',
+      createdByRole: this.createdByRole || '',
+      againstUserName: this.againstUserName || '',
+      againstUserRole: this.againstUserRole || '',
       createdBy: legacyOf(this.createdBy),
       againstUser: legacyOf(this.againstUser),
       reason: this.reason,
@@ -894,6 +1089,8 @@ class PgComplaint {
       status: this.status,
       adminNote: this.adminNote || '',
       adminId: this.adminId || null,
+      decision: this.decision,
+      outcome: this.outcome,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
@@ -914,6 +1111,17 @@ function complaintFromRow(row) {
     pgId: row.id,
     _id: row.legacy_mongo_id,
     orderId: row.service_orders?.legacy_mongo_id || '',
+    orderCode: row.service_orders?.order_code || '',
+    orderTitle: row.service_orders?.title || '',
+    orderStatus: row.service_orders?.status || '',
+    contractorName: row.service_orders?.users_service_orders_contractor_user_idTousers?.full_name || '',
+    contractorId: row.service_orders?.users_service_orders_contractor_user_idTousers?.legacy_mongo_id || '',
+    customerName: row.service_orders?.users_service_orders_customer_user_idTousers?.full_name || '',
+    customerId: row.service_orders?.users_service_orders_customer_user_idTousers?.legacy_mongo_id || '',
+    createdByName: row.users_complaints_created_by_user_idTousers?.full_name || '',
+    createdByRole: row.users_complaints_created_by_user_idTousers?.roles?.code || row.users_complaints_created_by_user_idTousers?.role || '',
+    againstUserName: row.users_complaints_against_user_idTousers?.full_name || '',
+    againstUserRole: row.users_complaints_against_user_idTousers?.roles?.code || row.users_complaints_against_user_idTousers?.role || '',
     createdBy: row.users_complaints_created_by_user_idTousers?.legacy_mongo_id || '',
     againstUser: row.users_complaints_against_user_idTousers?.legacy_mongo_id || '',
     reason: row.reason,
@@ -928,7 +1136,19 @@ function complaintFromRow(row) {
 }
 
 async function allComplaints() {
-  return (await prisma.complaints.findMany({ include: complaintInclude })).map(complaintFromRow);
+  try {
+    return (await prisma.complaints.findMany({ include: complaintInclude })).map(complaintFromRow);
+  } catch (err) {
+    console.error('Failed to query complaints with full relations, falling back to minimal include:', err.message);
+    const fallbackInclude = {
+      service_orders: { select: { legacy_mongo_id: true, order_code: true, title: true, status: true } },
+      users_complaints_created_by_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+      users_complaints_against_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+      users_complaints_admin_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+      complaint_attachments: { orderBy: { sort_order: 'asc' } },
+    };
+    return (await prisma.complaints.findMany({ include: fallbackInclude })).map(complaintFromRow);
+  }
 }
 
 async function persistComplaint(doc, tx) {
@@ -990,6 +1210,19 @@ function orderWhere(filter) {
       const status = enumClause(value);
       if (status == null) return null;
       where[key === 'status' ? 'status' : 'payment_status'] = status;
+    } else if (key === 'search' && typeof value === 'string' && value.trim()) {
+      const q = value.trim();
+      where.OR = [
+        { order_code: { contains: q, mode: 'insensitive' } },
+        { title: { contains: q, mode: 'insensitive' } },
+        { users_service_orders_contractor_user_idTousers: { full_name: { contains: q, mode: 'insensitive' } } },
+        { users_service_orders_customer_user_idTousers: { full_name: { contains: q, mode: 'insensitive' } } },
+      ];
+    } else if (key === 'createdAt' && value && typeof value === 'object') {
+      const dateClause = {};
+      if (value.$gte) dateClause.gte = new Date(value.$gte);
+      if (value.$lte) dateClause.lte = new Date(value.$lte);
+      if (Object.keys(dateClause).length) where.created_at = dateClause;
     } else {
       return null;
     }
@@ -1022,7 +1255,13 @@ function model(loader, Factory, scope) {
   async function rowsFor(filter, state) {
     if (scope) {
       const where = scope.where(filter);
-      if (where) return scope.rows(where, state);
+      if (where) {
+        if (state) {
+          state.pagedByDb = true;
+          state.sortedByDb = true;
+        }
+        return scope.rows(where, state);
+      }
     }
     return (await loader()).filter((row) => matches(row, filter));
   }
@@ -1109,7 +1348,8 @@ module.exports = {
     rows: (where, state) => prisma.service_orders.findMany({
       where,
       include: orderInclude,
-      orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : undefined,
+      orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : state?.sort?.createdAt > 0 ? { created_at: 'asc' } : undefined,
+      skip: state?.skip > 0 ? state.skip : undefined,
       take: state?.limit > 0 ? state.limit : undefined,
     }).then((rows) => rows.map(orderFromRow)),
     count: (where) => prisma.service_orders.count({ where }),
@@ -1124,10 +1364,30 @@ module.exports = {
       const rows = await prisma.reviews.findMany({
         where,
         include: reviewInclude,
-        orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : undefined,
+        orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : state?.sort?.createdAt > 0 ? { created_at: 'asc' } : undefined,
+        skip: state?.skip > 0 ? state.skip : undefined,
         take: state?.limit > 0 ? state.limit : undefined,
       });
-      return rows.map(reviewFromRow);
+      const ids = rows.map((r) => r.id);
+      let mrlMap = new Map();
+      if (ids.length > 0) {
+        try {
+          const mrlRows = await prisma.$queryRawUnsafe(
+            'SELECT r.id, COALESCE(mrl.legacy_mongo_id, mrl.id::text) AS mrl_id FROM reviews r JOIN material_requirement_lists mrl ON r.material_requirement_list_id = mrl.id WHERE r.id = ANY($1::bigint[]) AND r.material_requirement_list_id IS NOT NULL',
+            ids
+          );
+          mrlMap = new Map((mrlRows || []).map((r) => [String(r.id), String(r.mrl_id)]));
+        } catch {
+          // ignore
+        }
+      }
+      return rows.map((r) => {
+        const item = reviewFromRow(r);
+        if (mrlMap.has(String(r.id))) {
+          item.materialRequirementId = mrlMap.get(String(r.id));
+        }
+        return item;
+      });
     },
     count: (where) => prisma.reviews.count({ where }),
   }),

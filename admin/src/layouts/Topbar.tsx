@@ -42,7 +42,7 @@ export function Topbar() {
         <button
           type="button"
           onClick={() => setAdminLanguage(i18n.language === 'vi' ? 'en' : 'vi')}
-          className="rounded-lg border border-[#E1E7ED] bg-white px-2.5 py-1.5 text-xs font-semibold uppercase text-[#526477] hover:bg-[#F8FAFC] hover:text-[#16283C]"
+          className="flex h-8 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E1E7ED] bg-white text-xs font-semibold uppercase text-[#526477] hover:bg-[#F8FAFC] hover:text-[#16283C] transition-colors"
         >
           {i18n.language === 'vi' ? 'EN' : 'VI'}
         </button>

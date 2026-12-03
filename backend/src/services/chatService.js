@@ -1,6 +1,6 @@
 const { MESSAGE_TYPE } = require('../models/Message');
 const { ChatRoom, Message, RepairRequest, Quotation } = require('../repositories/conversationAccess');
-const { loadUser, findUsersByIds, Store } = require('../repositories/partnerAccess');
+const { loadUser, findUsersByIds, Store, ContractorProfile } = require('../repositories/partnerAccess');
 const { ApiError } = require('../utils/ApiError');
 const { sanitizeChatLocation } = require('../utils/chat-location');
 const { emitToRoom, emitToUser, isOnline } = require('./socketService');
@@ -96,16 +96,45 @@ async function createRoomForStore(user, storeId) {
   return getRoom(created._id, user.id);
 }
 
-function storePeer(room, userMap, userId) {
-  const otherId = String(room.customerId) === String(userId) ? room.contractorId : room.customerId;
-  if (isStoreChat(roomKindOf(room)) && String(room.customerId) === String(userId)) {
+function resolvePeerIdentity(room, userMap, profileMap, storeMap, userId) {
+  const isViewingAsCustomer = String(room.customerId) === String(userId);
+  const otherId = isViewingAsCustomer ? String(room.contractorId) : String(room.customerId);
+  const user = userMap[otherId];
+
+  if (!isViewingAsCustomer) {
     return {
-      id: String(otherId),
-      name: room.storeName || userMap[String(otherId)]?.name || 'Material store',
-      avatar: room.storeAvatar || userMap[String(otherId)]?.avatar || '',
+      id: otherId,
+      name: user?.name || 'Khách hàng',
+      avatar: user?.avatar || '',
+      verified: false,
     };
   }
-  return userMap[String(otherId)] || null;
+
+  const isStore = isStoreChat(roomKindOf(room)) || Boolean(room.storeId);
+  const profile = profileMap.get(otherId);
+  const store = storeMap.get(otherId);
+
+  const partnerName = isStore
+    ? (room.storeName || store?.name || profile?.businessName || user?.name || 'Cửa hàng vật liệu')
+    : (profile?.businessName || store?.name || user?.name || 'Đội thợ');
+
+  const partnerAvatar = isStore
+    ? (room.storeAvatar || store?.logo || store?.avatar || user?.avatar || '')
+    : (store?.avatar || store?.logo || profile?.portfolio?.teamLogo || user?.avatar || '');
+
+  const verified = isStore
+    ? (store?.verified === true || profile?.verificationStatus === 'APPROVED')
+    : (profile?.verificationStatus === 'APPROVED');
+
+  return {
+    id: otherId,
+    name: partnerName,
+    avatar: partnerAvatar,
+    verified,
+    businessName: profile?.businessName || store?.name || '',
+    repName: profile?.representativeName || '',
+    userFullName: user?.name || '',
+  };
 }
 
 async function listRooms(userId, role) {
@@ -118,18 +147,24 @@ async function listRooms(userId, role) {
     filter = { contractorId: userId };
   }
   const rooms = await ChatRoom.find(filter).sort({ lastMessageAt: -1 }).limit(50);
-  const [users, requests] = await Promise.all([
+  const contractorIds = [...new Set(rooms.map((r) => String(r.contractorId)).filter(Boolean))];
+  const [users, requests, profiles, stores] = await Promise.all([
     findUsersByIds(rooms.flatMap((room) => [room.customerId, room.contractorId])),
     RepairRequest.find({ _id: { $in: rooms.map((r) => r.requestId).filter(Boolean) } }),
+    contractorIds.length ? ContractorProfile.find({ userId: { $in: contractorIds } }) : [],
+    contractorIds.length ? Store.find({ contractorId: { $in: contractorIds } }) : [],
   ]);
   const userMap = Object.fromEntries(users.map((u) => [String(u._id), u.toPublic()]));
   const reqMap = Object.fromEntries(requests.map((r) => [String(r._id), r.toPublic()]));
+  const profileMap = new Map(profiles.map((p) => [String(p.userId), p]));
+  const storeMap = new Map(stores.map((s) => [String(s.contractorId), s]));
+
   return rooms.map((room) => {
     const otherId =
       String(room.customerId) === String(userId) ? room.contractorId : room.customerId;
     return {
       ...room.toPublic(),
-      otherUser: storePeer(room, userMap, userId),
+      otherUser: resolvePeerIdentity(room, userMap, profileMap, storeMap, userId),
       request: reqMap[String(room.requestId)] || null,
       otherOnline: isOnline(otherId),
     };
@@ -138,24 +173,44 @@ async function listRooms(userId, role) {
 
 async function getRoom(roomId, userId) {
   const room = await assertMember(roomId, userId);
-  const [customer, contractor, request] = await Promise.all([
+  const [customer, contractor, request, profile, store] = await Promise.all([
     loadUser(room.customerId),
     loadUser(room.contractorId),
     room.requestId ? RepairRequest.findById(room.requestId) : null,
+    ContractorProfile.findOne({ userId: room.contractorId }),
+    Store.findOne({ contractorId: room.contractorId }),
   ]);
   const kind = roomKindOf(room);
   const contractorPublic = contractor ? contractor.toPublic() : null;
-  const storeContractor = isStoreChat(kind)
-    ? {
-        id: contractorPublic?.id || String(room.contractorId),
-        name: room.storeName || contractorPublic?.name || 'Material store',
-        avatar: room.storeAvatar || contractorPublic?.avatar || '',
-      }
-    : contractorPublic;
+  const isStore = isStoreChat(kind) || Boolean(room.storeId);
+
+  const partnerName = isStore
+    ? (room.storeName || store?.name || profile?.businessName || contractorPublic?.name || 'Material store')
+    : (profile?.businessName || store?.name || contractorPublic?.name || 'Contractor');
+
+  const partnerAvatar = isStore
+    ? (room.storeAvatar || store?.logo || store?.avatar || contractorPublic?.avatar || '')
+    : (store?.avatar || store?.logo || profile?.portfolio?.teamLogo || contractorPublic?.avatar || '');
+
+  const partnerVerified = isStore
+    ? (store?.verified === true || profile?.verificationStatus === 'APPROVED')
+    : (profile?.verificationStatus === 'APPROVED');
+
+  const enrichedContractor = {
+    ...(contractorPublic || {}),
+    id: contractorPublic?.id || String(room.contractorId),
+    name: partnerName,
+    avatar: partnerAvatar,
+    verified: partnerVerified,
+    businessName: profile?.businessName || store?.name || '',
+    repName: profile?.representativeName || '',
+    userFullName: contractorPublic?.name || '',
+  };
+
   return {
     ...room.toPublic(),
     customer: customer ? customer.toPublic() : null,
-    contractor: storeContractor,
+    contractor: enrichedContractor,
     request: request ? request.toPublic() : null,
     customerOnline: isOnline(room.customerId),
     contractorOnline: isOnline(room.contractorId),
@@ -179,10 +234,11 @@ async function listMessages(roomId, userId, { before, limit = 50, includePeerRoo
   }
   if (before) filter.createdAt = { $lt: new Date(before) };
   const rows = await Message.find(filter).sort({ createdAt: -1 }).limit(Math.min(Number(limit) || 50, 100));
+  const viewingUser = await loadUser(userId);
   const quotes = await Quotation.find({
     _id: { $in: rows.filter((m) => m.quotationId).map((m) => m.quotationId) },
   });
-  const decorated = await Promise.all(quotes.map((q) => withMaterialList(q.toPublic())));
+  const decorated = await Promise.all(quotes.map((q) => withMaterialList(q.toPublic(), viewingUser)));
   const quoteMap = Object.fromEntries(
     decorated.filter(Boolean).map((q) => [String(q.id), q])
   );
@@ -237,24 +293,33 @@ async function sendMessage({ roomId, senderId, type = MESSAGE_TYPE.TEXT, content
   room.lastMessageAt = new Date();
   await room.save();
 
-  let quotation = null;
+  let customerQuote = null;
+  let contractorQuote = null;
   if (quotationId) {
     const q = await Quotation.findById(quotationId);
-    quotation = q ? await withMaterialList(q.toPublic()) : null;
+    if (q) {
+      customerQuote = await withMaterialList(q.toPublic(), { role: 'CUSTOMER' });
+      contractorQuote = await withMaterialList(q.toPublic(), { role: 'CONTRACTOR' });
+    }
   }
 
   const payload = {
     ...message.toPublic(),
-    quotation,
+    quotation: customerQuote,
     id: String(message._id || message.id),
     roomId: String(room._id),
   };
   emitToRoom(String(room._id), 'receive_message', payload);
   emitToUser(String(room.customerId), 'receive_message', payload);
-  emitToUser(String(room.contractorId), 'receive_message', payload);
-  if (quotation) {
-    emitToUser(String(room.customerId), 'quotation:new', quotation);
-    emitToUser(String(room.contractorId), 'quotation:new', quotation);
+  emitToUser(String(room.contractorId), 'receive_message', {
+    ...payload,
+    quotation: contractorQuote,
+  });
+  if (customerQuote) {
+    emitToUser(String(room.customerId), 'quotation:new', customerQuote);
+  }
+  if (contractorQuote) {
+    emitToUser(String(room.contractorId), 'quotation:new', contractorQuote);
   }
 
   const otherId =
@@ -262,9 +327,25 @@ async function sendMessage({ roomId, senderId, type = MESSAGE_TYPE.TEXT, content
   const chatLink = chatPathFor(otherUser, room._id);
 
   if (type !== MESSAGE_TYPE.QUOTATION && !parseMrlChat(content)) {
+    const isSenderCustomer = String(senderId) === String(room.customerId);
+    let senderTitle = senderUser?.name || 'New message';
+    if (!isSenderCustomer) {
+      try {
+        const [senderProfile, senderStore] = await Promise.all([
+          ContractorProfile.findOne({ userId: senderId }),
+          Store.findOne({ contractorId: senderId }),
+        ]);
+        const isStore = isStoreChat(kind) || Boolean(room.storeId);
+        senderTitle = isStore
+          ? (room.storeName || senderStore?.name || senderProfile?.businessName || senderUser?.name || 'Cửa hàng vật liệu')
+          : (senderProfile?.businessName || senderStore?.name || senderUser?.name || 'Đội thợ');
+      } catch {
+        senderTitle = senderUser?.name || 'New message';
+      }
+    }
     await notify({
       userId: otherId,
-      title: senderUser?.name || 'New message',
+      title: senderTitle,
       message: preview(type, content, shared),
       type: NOTIFICATION_TYPE.MESSAGE,
       link: chatLink,

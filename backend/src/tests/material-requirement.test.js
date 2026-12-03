@@ -234,8 +234,9 @@ describe('Material Requirement List source wiring', () => {
     assert.match(readFe('pages/chat/ChatPage.tsx'), /MaterialChatCard/);
     assert.match(readFe('pages/chat/ChatPage.tsx'), /parseMrlChat/);
     assert.match(readFe('pages/chat/ChatPage.tsx'), /MaterialListPicker/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /mrl\.saveList/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /mrl\.findNearby/);
+    const customerMrl = readFe('features/orders/components/CustomerMaterialRequirementSection.tsx');
+    assert.match(customerMrl, /mrl\.saveList/);
+    assert.match(customerMrl, /mrl\.findNearby/);
     assert.match(readFe('features/chat/components/MaterialChatCard.tsx'), /mrl\.advisoryQuoteHint/);
     assert.match(readBe('routes/materialRequirementRoutes.js'), /:id\/save/);
     assert.match(readBe('routes/materialRequirementRoutes.js'), /:id\/reject/);
@@ -250,14 +251,17 @@ describe('Material Requirement List source wiring', () => {
     assert.match(readFe('features/material-request/RequestMaterialsButton.tsx'), /materialRequirementApi\.createDirect/);
     assert.doesNotMatch(readBe('routes/index.js'), /material-checkout/);
     assert.doesNotMatch(readBe('routes/index.js'), /material-orders/);
-    assert.match(readFe('pages/contractor/CreateQuotationPage.tsx'), /materialRequirementApi\.create/);
+    const contractorMrl = readFe('features/orders/components/ContractorMaterialRequirementSection.tsx');
+    assert.match(contractorMrl, /materialRequirementApi\.create/);
     assert.match(readFe('pages/contractor/CreateQuotationPage.tsx'), /quotationApi\.create/);
+    assert.doesNotMatch(readFe('pages/contractor/CreateQuotationPage.tsx'), /materialRequirementApi\.create\(/);
     assert.doesNotMatch(readFe('pages/contractor/CreateQuotationPage.tsx'), /material-requirements\/new/);
   });
 
   it('keeps specification, unit, and quantity as separate fields', () => {
     const helper = readFe('lib/mrl-display.ts');
-    const page = readFe('pages/contractor/CreateQuotationPage.tsx');
+    const contractorMrl = readFe('features/orders/components/ContractorMaterialRequirementSection.tsx');
+    const customerMrl = readFe('features/orders/components/CustomerMaterialRequirementSection.tsx');
     const lines = readFe('components/mrl/MaterialItemLines.tsx');
     const repo = readBe('repositories/materialRequirement.postgres.js');
     assert.match(helper, /export function normalizeMrlUnit/);
@@ -266,25 +270,16 @@ describe('Material Requirement List source wiring', () => {
     assert.match(helper, /export function mrlIndex/);
     assert.match(helper, /export function unitLooksLikeQuantity/);
     assert.doesNotMatch(helper, /dashBlank\(row\.specification\) \} · /);
-    assert.match(page, /mrlIndex\(/);
-    assert.match(page, /formatMrlSpec\(row\.specification\)/);
-    assert.match(page, /mrl\.specMissing/);
-    assert.match(page, /mrl\.stt/);
-    assert.match(page, /unitLooksLikeQuantity/);
-    assert.match(page, /mrl\.spec/);
-    assert.match(page, /mrl\.unitLabel/);
-    assert.match(page, /mrl\.unitPh/);
-    assert.doesNotMatch(page, /quote\.mrlInfo/);
-    assert.doesNotMatch(page, /mrl\.unitFallback/);
-    assert.doesNotMatch(page, /formatMrlMeta/);
+    assert.match(contractorMrl, /mrlIndex\(/);
+    assert.match(contractorMrl, /formatMrlSpec\(item\.specification\)/);
+    assert.match(contractorMrl, /mrl\.spec/);
+    assert.match(contractorMrl, /mrl\.unit/);
+    assert.match(contractorMrl, /mrl\.qty/);
     assert.match(repo, /unit: normalizeMrlUnit\(row\.unit\)/);
     assert.match(lines, /formatQtyWithUnit/);
     assert.match(lines, /mrl\.specMissing/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /MaterialItemLines/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /mrl\.kindCount/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /mrl\.saveList/);
-    assert.match(readFe('pages/customer/CustomerQuotationPage.tsx'), /mrl\.findNearby/);
-    assert.doesNotMatch(readFe('pages/customer/CustomerQuotationPage.tsx'), /formatMrlMeta/);
+    assert.match(customerMrl, /mrl\.saveList/);
+    assert.match(customerMrl, /mrl\.findNearby/);
     assert.doesNotMatch(readFe('pages/customer/CustomerMaterialListPage.tsx'), /formatMrlMeta/);
     assert.doesNotMatch(readFe('pages/store/StoreMaterialRequestDetailPage.tsx'), /formatMrlMeta/);
     assert.doesNotMatch(readFe('pages/store/StoreMaterialRequestDetailPage.tsx'), /mrl\.noSpec/);
@@ -305,7 +300,7 @@ describe('Material Requirement List source wiring', () => {
   it('keeps repair finance ratios untouched', () => {
     const finance = readBe('utils/contractor-finance.js');
     assert.match(finance, /DEPOSIT_RATE\s*=\s*0\.15/);
-    assert.match(finance, /PLATFORM_FEE_RATE\s*=\s*0\.05/);
+    assert.match(finance, /CONTRACTOR_HOLD_RATE\s*=\s*0\.05/);
   });
 });
 

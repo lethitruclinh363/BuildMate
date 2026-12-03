@@ -25,12 +25,15 @@ export function ComplaintForm({
         onSubmit({ reason, description });
       }}
     >
-      <label className="block space-y-1.5">
-        <span className="text-sm font-semibold text-ink-800">{t('complaint.reason')}</span>
+      <div className="space-y-1.5">
+        <label htmlFor="complaint-reason" className="block text-xs font-semibold text-slate-700">
+          {t('complaint.reason')} *
+        </label>
         <select
+          id="complaint-reason"
           value={reason}
           onChange={(e) => setReason(e.target.value as (typeof REASONS)[number])}
-          className="h-12 w-full rounded-2xl border border-navy-800/10 bg-white/90 px-4 text-sm outline-none focus:border-navy-500 focus:ring-4 focus:ring-navy-500/10"
+          className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none focus:border-navy-800 focus:ring-2 focus:ring-navy-800/10"
         >
           {REASONS.map((code) => (
             <option key={code} value={code}>
@@ -38,17 +41,31 @@ export function ComplaintForm({
             </option>
           ))}
         </select>
-      </label>
-      <TextArea
-        label={t('complaint.description')}
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        minLength={10}
-        required
-      />
-      <Button type="submit" variant="copper" loading={busy} className="w-full">
-        {t('complaint.submit')}
-      </Button>
+      </div>
+
+      <div className="space-y-1.5">
+        <TextArea
+          label={`${t('complaint.description')} *`}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          minLength={10}
+          placeholder={t('complaint.formDescriptionPlaceholder')}
+          rows={5}
+          required
+        />
+      </div>
+
+      <div className="pt-2">
+        <Button
+          type="submit"
+          variant="copper"
+          loading={busy}
+          disabled={busy || description.trim().length < 10}
+          className="w-full justify-center shadow-xs text-sm font-semibold sm:h-11"
+        >
+          {t('complaint.submit')}
+        </Button>
+      </div>
     </form>
   );
 }

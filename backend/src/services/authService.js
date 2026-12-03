@@ -1,7 +1,9 @@
 const crypto = require('crypto');
 const { ROLES, USER_STATUS } = require('../models/user.model');
+const { NOTIFICATION_TYPE } = require('../models/Notification');
 const { userRepository } = require('../repositories/userRepository');
 const emailProvider = require('../providers/emailProvider');
+const notificationService = require('./notificationService');
 const { acceptanceForLanguage } = require('./policy.service');
 const { syncUserProfileStatus } = require('./profileStatusService');
 const { ApiError } = require('../utils/ApiError');
@@ -38,7 +40,45 @@ function codesMatch(input, stored, purpose) {
   return crypto.timingSafeEqual(Buffer.from(inputHash, 'hex'), Buffer.from(savedHash, 'hex'));
 }
 
-async function issueAndSendOtp(user) {
+async function dispatchWelcomeNotification(user, language = 'vi') {
+  const isEn = language === 'en';
+  const dedupeKey = `welcome_${user._id}`;
+
+  let title = '';
+  let message = '';
+  let link = '';
+
+  if (user.role === ROLES.CONTRACTOR) {
+    title = isEn ? 'Email Verified Successfully' : 'Xác thực email thành công';
+    message = isEn
+      ? 'Your contractor profile is currently Incomplete. Please complete your profile details and wait for Admin review.'
+      : 'Hồ sơ thợ thi công của bạn hiện ở trạng thái Chưa hoàn tất. Vui lòng hoàn tất thông tin hồ sơ và chờ quản trị viên xét duyệt.';
+    link = '/contractor/profile';
+  } else if (user.role === ROLES.MATERIAL_STORE_OWNER) {
+    title = isEn ? 'Email Verified Successfully' : 'Xác thực email thành công';
+    message = isEn
+      ? 'Your store profile is currently Incomplete. Please update your store details and wait for Admin review.'
+      : 'Hồ sơ cửa hàng của bạn hiện ở trạng thái Chưa hoàn tất. Vui lòng cập nhật thông tin cửa hàng và chờ quản trị viên xét duyệt.';
+    link = '/store/settings';
+  } else {
+    title = isEn ? 'Welcome to BuildMate!' : 'Chào mừng bạn đến với BuildMate!';
+    message = isEn
+      ? 'Your account has been successfully verified. You can now create repair requests and connect with trusted contractors.'
+      : 'Tài khoản của bạn đã được xác thực thành công. Bạn đã có thể tạo yêu cầu sửa chữa và kết nối với các đội thợ uy tín.';
+    link = '/customer/repair-requests';
+  }
+
+  return notificationService.notify({
+    userId: user._id,
+    title,
+    message,
+    type: NOTIFICATION_TYPE.WELCOME,
+    link,
+    meta: { dedupeKey, role: user.role, language },
+  });
+}
+
+async function issueAndSendOtp(user, preferredLanguage) {
   const otp = generateOtp();
   const sentAt = new Date();
   const issued = await userRepository.issueVerificationOtp({
@@ -52,17 +92,20 @@ async function issueAndSendOtp(user) {
     throw new ApiError(429, 'Please wait before requesting another verification code');
   }
 
+  const language = preferredLanguage || user.preferredLanguage || 'vi';
+
   try {
     const result = await emailProvider.sendVerificationEmail({
       to: user.email,
       name: user.fullName || user.name,
       otp,
+      language,
     });
     return { emailSent: Boolean(result.sent) };
   } catch (err) {
     console.error('[email] verification send failed:', err.message);
     if (emailProvider.isSmtpConfigured()) {
-      throw new ApiError(503, 'Could not send verification email. Please try resend-code.');
+      throw new ApiError(503, 'Could not send verification email. Please check email configuration or try resend-code.');
     }
     return { emailSent: false };
   }
@@ -84,7 +127,8 @@ async function register({ name, fullName, email, password, phoneNumber, role, ac
     phone: normalizeVnMobile(phoneNumber),
   });
 
-  const { acceptanceVersion } = await acceptanceForLanguage(policyLanguage || 'vi');
+  const preferredLanguage = (policyLanguage || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
+  const { acceptanceVersion } = await acceptanceForLanguage(preferredLanguage);
 
   let user;
   try {
@@ -98,6 +142,7 @@ async function register({ name, fullName, email, password, phoneNumber, role, ac
       acceptedPolicy: true,
       acceptedPolicyVersion: acceptanceVersion,
       acceptedPolicyAt: new Date(),
+      preferredLanguage,
       profileStatus: role === ROLES.CUSTOMER ? 'APPROVED' : 'INCOMPLETE',
       role,
       status: USER_STATUS.PENDING_EMAIL,
@@ -107,7 +152,7 @@ async function register({ name, fullName, email, password, phoneNumber, role, ac
     throwIfIdentityUniqueConflict(err);
   }
 
-  const { emailSent } = await issueAndSendOtp(user);
+  const { emailSent } = await issueAndSendOtp(user, preferredLanguage);
 
   return {
     message: emailSent
@@ -117,7 +162,7 @@ async function register({ name, fullName, email, password, phoneNumber, role, ac
   };
 }
 
-async function verifyEmail({ email, code }) {
+async function verifyEmail({ email, code, language }) {
   const user = await userRepository.findByEmailForVerify(email);
   if (!user) {
     throw new ApiError(404, 'Account not found');
@@ -164,10 +209,31 @@ async function verifyEmail({ email, code }) {
     throw new ApiError(409, 'Verification code expired or was already used');
   }
 
+  const userLang = language || user.preferredLanguage || 'vi';
+
+  // Dispatch Welcome Email (sent exactly once upon activation; non-blocking)
+  try {
+    await emailProvider.sendWelcomeEmail({
+      to: user.email,
+      name: user.fullName || user.name,
+      role: user.role,
+      language: userLang,
+    });
+  } catch (emailErr) {
+    console.error('[email] welcome email dispatch failed:', emailErr.message);
+  }
+
+  // Dispatch In-App Notification (deduplicated)
+  try {
+    await dispatchWelcomeNotification(user, userLang);
+  } catch (notifErr) {
+    console.error('[notification] welcome notification dispatch failed:', notifErr.message);
+  }
+
   return { message: 'Email verified successfully' };
 }
 
-async function resendCode({ email }) {
+async function resendCode({ email, language }) {
   const user = await userRepository.findByEmailForVerify(email);
   if (!user) {
     throw new ApiError(404, 'Account not found');
@@ -177,7 +243,7 @@ async function resendCode({ email }) {
     throw new ApiError(400, 'Email is already verified');
   }
 
-  const { emailSent } = await issueAndSendOtp(user);
+  const { emailSent } = await issueAndSendOtp(user, language || user.preferredLanguage);
 
   return {
     message: emailSent

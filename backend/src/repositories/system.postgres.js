@@ -74,12 +74,14 @@ function sortRows(rows, spec) {
 }
 
 function chain(loader) {
-  const state = { sort: null, limit: null, skip: 0 };
+  const state = { sort: null, limit: null, skip: 0, pagedByDb: false, sortedByDb: false };
   const exec = async () => {
-    let rows = await loader();
-    if (state.sort) rows = sortRows(rows, state.sort);
-    if (state.skip) rows = rows.slice(state.skip);
-    if (state.limit != null) rows = rows.slice(0, state.limit);
+    let rows = await loader(state);
+    if (state.sort && !state.sortedByDb) rows = sortRows(rows, state.sort);
+    if (!state.pagedByDb) {
+      if (state.skip) rows = rows.slice(state.skip);
+      if (state.limit != null) rows = rows.slice(0, state.limit);
+    }
     return rows;
   };
   const query = {
@@ -303,9 +305,27 @@ function auditFromRow(row) {
 
 const AuditLog = {
   find(filter = {}) {
-    return chain(async () => (await prisma.audit_logs.findMany({
-      include: { users: { select: { legacy_mongo_id: true } } },
-    })).map(auditFromRow).filter((row) => matches(row, filter)));
+    return chain(async (state) => {
+      const where = {};
+      if (filter.action) where.action = filter.action;
+      if (state) {
+        state.pagedByDb = true;
+        if (state.sort?.createdAt) state.sortedByDb = true;
+      }
+      const rows = await prisma.audit_logs.findMany({
+        where,
+        include: { users: { select: { legacy_mongo_id: true } } },
+        orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : state?.sort?.createdAt > 0 ? { created_at: 'asc' } : undefined,
+        skip: state?.skip > 0 ? state.skip : undefined,
+        take: state?.limit > 0 ? state.limit : undefined,
+      });
+      return rows.map(auditFromRow).filter((row) => matches(row, filter));
+    });
+  },
+  async countDocuments(filter = {}) {
+    const where = {};
+    if (filter.action) where.action = filter.action;
+    return prisma.audit_logs.count({ where });
   },
   async create(data) {
     const actor = data.actorId ? await userId(data.actorId) : null;

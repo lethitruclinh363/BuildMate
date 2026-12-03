@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense, useEffect, useMemo } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
@@ -13,6 +13,8 @@ import { useAuth } from '@/context/AuthContext';
 import { mediaUrl } from '@/lib/partner-api';
 import { cn } from '@/lib/cn';
 import { useI18n } from '@/locales';
+import { PageContentSkeleton } from '@/components/feedback/PageContentSkeleton';
+import { prefetchRoute, prefetchRoleRoutes } from '@/lib/routePrefetch';
 
 const BOTTOM_PATHS = [
   '/customer/dashboard',
@@ -32,19 +34,49 @@ export function CustomerLayout() {
   const bottom = items.filter((item) => BOTTOM_PATHS.includes(item.to));
   const exploreView = pathname === '/customer/explore';
 
+  useEffect(() => {
+    prefetchRoleRoutes('CUSTOMER');
+  }, []);
+
   if (!user) return null;
 
   return (
-    <div className={cn('min-h-screen bg-[#f6f7f4]', exploreView && 'explore-customer flex min-h-dvh flex-col overflow-x-hidden')}>
-      <header className="sticky top-0 z-40 border-b border-navy-800/8 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4">
-          <Logo to="/customer/dashboard" />
-          <div className="ml-auto flex items-center gap-2">
+    <div className={cn('min-h-screen bg-[#F8FAFC]', exploreView && 'explore-customer flex min-h-dvh flex-col overflow-x-hidden')}>
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs">
+        <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-6">
+          <div className="flex shrink-0 items-center">
+            <Logo to="/customer/dashboard" />
+          </div>
+
+          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto no-scrollbar px-2 py-1 md:flex xl:gap-1.5">
+            {items
+              .filter((item) => item.to !== '/customer/profile' && item.to !== '/customer/notifications')
+              .map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onMouseEnter={() => prefetchRoute(item.to)}
+                  className={({ isActive }) =>
+                    cn(
+                      'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors xl:px-3.5 xl:text-sm',
+                      isActive
+                        ? 'bg-navy-800 text-white font-semibold shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100/80 hover:text-navy-800 font-medium'
+                    )
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
             <LanguageSwitcher variant="light" placement="customer-header" className="hidden sm:inline-flex" />
             <NotificationBell />
             <Dropdown
               trigger={
-                <button type="button" className="rounded-full" aria-label={t('profile.menu')}>
+                <button type="button" className="rounded-full ring-2 ring-transparent transition hover:ring-navy-800/10" aria-label={t('profile.menu')}>
                   <Avatar name={user.name} src={mediaUrl(user.avatar)} />
                 </button>
               }
@@ -64,59 +96,44 @@ export function CustomerLayout() {
             />
             <button
               type="button"
-              className="hidden items-center gap-1 rounded-full px-2 text-sm text-ink-600 md:inline-flex"
+              className="hidden items-center gap-1 rounded-full p-2 text-sm text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy-800 md:inline-flex"
+              title={t('common.logout')}
+              aria-label={t('common.logout')}
               onClick={() => void logout().then(() => navigate('/login', { replace: true }))}
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
-        <nav className="mx-auto hidden max-w-6xl gap-1 px-4 pb-2 md:flex">
-          {items
-            .filter((item) => item.to !== '/customer/profile' && item.to !== '/customer/notifications')
-            .map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    'rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-navy-800 text-white hover:bg-navy-800 hover:text-white'
-                      : 'text-ink-600 hover:bg-paper-100 hover:text-navy-800'
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-        </nav>
       </header>
 
       <main
         className={
           exploreView
             ? 'w-full flex-1 overflow-x-hidden px-0 pt-0 pb-24 md:pb-8'
-            : 'mx-auto w-full max-w-6xl px-4 py-6 pb-24 md:pb-8'
+            : 'mx-auto w-full max-w-6xl px-4 py-6 sm:py-8 pb-24 md:pb-12'
         }
       >
         <OrderRealtimeListener />
         <FinanceRealtimeListener />
-        <Outlet />
+        <Suspense fallback={<PageContentSkeleton variant="customer" />}>
+          <Outlet />
+        </Suspense>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-navy-800/10 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-md shadow-lift md:hidden">
         <ul className="grid grid-cols-5">
           {bottom.map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}
                 end={item.end}
+                onMouseEnter={() => prefetchRoute(item.to)}
+                onTouchStart={() => prefetchRoute(item.to)}
                 className={({ isActive }) =>
                   cn(
-                    'flex flex-col items-center gap-1 px-1 py-2 text-[10px] font-medium text-ink-400',
-                    isActive && 'text-navy-800'
+                    'flex flex-col items-center gap-1 px-1 py-2 text-[10px] transition-colors',
+                    isActive ? 'font-semibold text-navy-800' : 'font-medium text-slate-400 hover:text-slate-600'
                   )
                 }
               >

@@ -1,6 +1,6 @@
 import { Card } from '@/components/ui/Card';
 import { vnd } from '@/lib/partner-api';
-import { useI18n } from '@/locales';
+import { labeled, useI18n } from '@/locales';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 import type { OrderPaymentsPayload } from '../types/payment.types';
 
@@ -16,6 +16,7 @@ export function PaymentSummaryCard({
   contractor?: string;
 }) {
   const { t } = useI18n();
+  const escrowCode = summary.escrowStatus || 'NOT_FUNDED';
   return (
     <Card hover={false}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -50,8 +51,8 @@ export function PaymentSummaryCard({
           <dd className="font-semibold text-navy-800">{vnd(summary.contractorHold || 0)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-ink-400">{t('pay.escrowHeld')}</dt>
-          <dd className="font-semibold text-navy-800">{summary.escrowStatus || '—'}</dd>
+          <dt className="text-xs text-ink-400">{t('pay.escrowStatusLabel')}</dt>
+          <dd className="font-semibold text-navy-800">{labeled(t, 'escrowStatus', escrowCode)}</dd>
         </div>
         <div className="rounded-2xl bg-copper-50 px-4 py-3 sm:col-span-3">
           <dt className="text-xs text-ink-500">{t('pay.dueNow')}</dt>
@@ -60,7 +61,7 @@ export function PaymentSummaryCard({
           </dd>
         </div>
       </dl>
-      <p className="mt-4 text-xs text-ink-400">{t('pay.mockNote')}</p>
+      <p className="mt-4 text-xs text-ink-400">{t('pay.escrowNote')}</p>
     </Card>
   );
 }

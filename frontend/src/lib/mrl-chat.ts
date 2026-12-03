@@ -2,7 +2,15 @@ import { normalizeMrlUnit } from '@/lib/mrl-display';
 
 export const MRL_CHAT_MARKER = '[[BM:MRL]]';
 
-export type MrlChatKind = 'MRL_REQUEST' | 'MRL_QUOTE' | 'MRL_CONFIRMED' | 'MRL_REJECTED' | 'MRL_PROGRESS';
+export type MrlChatKind =
+  | 'MRL_SHARED'
+  | 'MRL_REQUEST'
+  | 'MRL_QUOTE'
+  | 'MRL_CONFIRMED'
+  | 'MRL_REJECTED'
+  | 'MRL_PROGRESS'
+  | 'MRL_STORE_COMPLETED'
+  | 'MRL_COMPLETED';
 
 export type MrlChatPayload = {
   v?: number;
@@ -10,12 +18,23 @@ export type MrlChatPayload = {
   listId: string;
   requestCode?: string;
   requestId?: string;
+  orderId?: string;
+  orderCode?: string;
   title?: string;
   address?: string;
   storeName?: string;
+  contractorName?: string;
   customerName?: string;
+  itemCount?: number;
   status?: string;
+  rejectReason?: string;
+  rejectedBy?: 'STORE' | 'CUSTOMER' | string | null;
+  rejectedAt?: string;
   deliveryFee?: number;
+  materialTotal?: number;
+  distanceKm?: number;
+  distanceMethod?: 'ROAD' | 'AIR';
+  distanceLabel?: string;
   note?: string;
   total?: number;
   legacy?: boolean;
@@ -89,6 +108,7 @@ export function mrlChatPreview(content?: string) {
     return raw.split('\n')[0].replace(MRL_CHAT_MARKER, '').trim() || 'Material list';
   }
   const parsed = parseMrlChat(raw);
+  if (parsed?.kind === 'MRL_SHARED') return 'Material list';
   if (parsed?.kind === 'MRL_QUOTE') return 'Material quote';
   if (parsed?.kind === 'MRL_CONFIRMED') return 'Material quote confirmed';
   if (parsed?.kind === 'MRL_REJECTED') return 'Material quote rejected';

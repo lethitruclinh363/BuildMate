@@ -81,11 +81,14 @@ function sortRows(rows, spec) {
 }
 
 function chain(loader) {
-  const state = { sort: null, populate: null, lean: false, limit: null };
+  const state = { sort: null, populate: null, lean: false, limit: null, skip: 0, pagedByDb: false, sortedByDb: false };
   const exec = async () => {
     let rows = await loader(state);
-    if (state.sort) rows = sortRows(rows, state.sort);
-    if (state.limit != null) rows = rows.slice(0, state.limit);
+    if (state.sort && !state.sortedByDb) rows = sortRows(rows, state.sort);
+    if (!state.pagedByDb) {
+      if (state.skip > 0) rows = rows.slice(state.skip);
+      if (state.limit != null) rows = rows.slice(0, state.limit);
+    }
     if (state.populate) {
       rows = await Promise.all(rows.map(async (row) => {
         const user = await userSnapshot(legacyOf(row[state.populate]));
@@ -98,6 +101,7 @@ function chain(loader) {
   };
   const query = {
     sort(value) { state.sort = value; return query; },
+    skip(value) { state.skip = Math.max(0, Number(value) || 0); return query; },
     populate(path) { state.populate = path; return query; },
     lean() { state.lean = true; return query; },
     select() { return query; },
@@ -773,16 +777,22 @@ function catalogWhere(filter) {
 }
 
 function model(loader, Factory, prepare, scope) {
-  async function rowsFor(filter) {
+  async function rowsFor(filter, state) {
     if (scope) {
       const where = scope.where(filter);
-      if (where) return scope.rows(where);
+      if (where) {
+        if (state) {
+          state.pagedByDb = true;
+          if (state.sort?.createdAt) state.sortedByDb = true;
+        }
+        return scope.rows(where, state);
+      }
     }
     return (await loader()).filter((row) => matches(row, filter));
   }
   return {
     find(filter = {}) {
-      return chain(async () => rowsFor(filter));
+      return chain(async (state) => rowsFor(filter, state));
     },
     findOne(filter = {}) {
       const query = this.find(filter);
@@ -977,9 +987,15 @@ const Service = model(allServices, PgService, (doc) => doc, {
 });
 const Material = model(allMaterials, PgMaterial, (doc) => doc, {
   where: materialWhere,
-  rows: async (where) => {
+  rows: async (where, state) => {
     await ensureSaleColumns();
-    const rows = await prisma.materials.findMany({ where, include: materialInclude });
+    const rows = await prisma.materials.findMany({
+      where,
+      include: materialInclude,
+      orderBy: state?.sort?.createdAt < 0 ? { created_at: 'desc' } : state?.sort?.createdAt > 0 ? { created_at: 'asc' } : undefined,
+      skip: state?.skip > 0 ? state.skip : undefined,
+      take: state?.limit > 0 ? state.limit : undefined,
+    });
     await overlaySaleColumns(rows);
     return rows.map(materialFromRow);
   },

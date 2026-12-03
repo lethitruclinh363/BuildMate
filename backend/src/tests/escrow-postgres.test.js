@@ -64,7 +64,7 @@ describe('contractor escrow on isolated PostgreSQL', { timeout: 120000 }, () => 
     const snap = snapshotContractorQuote(10_000_000);
     assert.equal(snap.platformFee, 1_000_000);
     assert.equal(snap.contractorHold, 500_000);
-    assert.equal(snap.depositAmount, snap.platformFee + snap.contractorHold);
+    assert.equal(snap.contractorHold, snap.depositAmount - snap.platformFee);
 
     const paid = await payDeposit(origin, party.tokens.customer, accepted.payment.id);
     assert.equal(paid.json.data.escrow.status, 'HELD');

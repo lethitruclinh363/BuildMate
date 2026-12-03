@@ -1,33 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { contractorApi } from '@/lib/partner-api';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { CACHE_TTL } from '@/lib/cache';
 import type { WorkspacePayload } from '@/types/partner';
 
 export function useContractorWorkspace() {
-  const [data, setData] = useState<WorkspacePayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const refresh = useCallback(async () => {
-    setError('');
-    try {
-      const res = await contractorApi.workspace();
-      setData(res.data.data);
-    } catch {
-      setError('Could not load partner workspace');
-    } finally {
-      setLoading(false);
-    }
+  const fetcher = useCallback(async () => {
+    const res = await contractorApi.workspace();
+    return res.data.data;
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const { data, loading, error, refetch } = useCachedQuery<WorkspacePayload>(
+    'contractor-workspace',
+    fetcher,
+    { staleTime: CACHE_TTL.PROFILE }
+  );
 
   return {
-    data,
+    data: data || null,
     loading,
-    error,
-    refresh,
-    approved: data?.profile.verificationStatus === 'APPROVED',
+    error: error ? 'Could not load partner workspace' : '',
+    refresh: refetch,
+    approved: data?.profile?.verificationStatus === 'APPROVED',
   };
 }

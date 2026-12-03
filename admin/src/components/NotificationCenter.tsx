@@ -6,6 +6,11 @@ import { adminApi } from '@/services/admin.api';
 import { invalidateCache } from '@/lib/cache';
 import { relativeTime } from '@/features/dashboard/lib/format';
 import type { AdminNotification } from '@/features/dashboard/types/dashboard.types';
+import { cn } from '@/lib/utils';
+import {
+  SEMANTIC_CONFIG,
+  resolveNotificationSemantic,
+} from '@/features/notifications/notificationSemantic';
 
 const LEGACY_WORKER_NOTICE: Record<string, string> = {
   WORKER_ASSIGNED: 'notify.accepted',
@@ -78,22 +83,32 @@ export function AdminNotificationList({
 
   return (
     <>
-      {byNewest(items).map((item) => (
-        <li key={item.id}>
-          <button
-            type="button"
-            className={`admin-notify__item${item.isRead ? '' : ' admin-notify__item--unread'}`}
-            onClick={() => onOpen(item)}
-          >
-            <span className="admin-notify__dot" aria-hidden="true" />
-            <span className="admin-notify__copy">
-              <p className="admin-notify__title">{noticeTitle(item, t)}</p>
-              {item.message ? <p className="admin-notify__body">{item.message}</p> : null}
-              <p className="admin-notify__time">{relativeTime(item.createdAt)}</p>
-            </span>
-          </button>
-        </li>
-      ))}
+      {byNewest(items).map((item) => {
+        const semantic = resolveNotificationSemantic(item);
+        const config = SEMANTIC_CONFIG[semantic];
+        const Icon = config.icon;
+        return (
+          <li key={item.id}>
+            <button
+              type="button"
+              className={`admin-notify__item${item.isRead ? '' : ' admin-notify__item--unread'}`}
+              onClick={() => onOpen(item)}
+            >
+              <div className={cn('relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border', config.badgeClass)}>
+                <Icon className={cn('h-3.5 w-3.5', config.iconClass)} />
+                {!item.isRead ? (
+                  <span className={cn('absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ring-2 ring-white', config.dotClass)} />
+                ) : null}
+              </div>
+              <span className="admin-notify__copy">
+                <p className="admin-notify__title">{noticeTitle(item, t)}</p>
+                {item.message ? <p className="admin-notify__body">{item.message}</p> : null}
+                <p className="admin-notify__time">{relativeTime(item.createdAt)}</p>
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </>
   );
 }

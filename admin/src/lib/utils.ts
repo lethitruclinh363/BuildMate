@@ -58,6 +58,36 @@ export function complaintStatusLabel(status: string) {
   return enumText('complaintStatus', status);
 }
 
+export function verificationStatusLabel(status?: string | null) {
+  if (!status) return '—';
+  return enumText('verificationStatus', status);
+}
+
+export function accountStatusLabel(status?: string | null) {
+  if (!status) return '—';
+  return enumText('accountStatus', status);
+}
+
+export function ekycStatusLabel(status?: string | null) {
+  if (!status) return '—';
+  return enumText('ekycStatus', status);
+}
+
+export function escrowStatusLabel(status?: string | null) {
+  if (!status) return enumText('escrowStatus', 'NOT_FUNDED');
+  return enumText('escrowStatus', status);
+}
+
+export function storeTypeLabel(type?: string | null) {
+  if (!type) return '—';
+  return enumText('storeType', type);
+}
+
+export function auditActionLabel(action?: string | null) {
+  if (!action) return '—';
+  return enumText('auditActions', action);
+}
+
 export function shortenId(id: string) {
   if (!id) return '—';
   return id.length > 10 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id;
@@ -69,6 +99,12 @@ export function mediaUrl(url?: string) {
   if (url.startsWith('http') || url.startsWith('blob:')) return url;
   const origin = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
   return `${origin}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
+export function formatQtyWithUnit(qty?: number | string | null, unit?: string | null): string {
+  if (qty == null || qty === '') return '—';
+  const cleanUnit = (unit || '').trim();
+  return cleanUnit ? `${qty} ${cleanUnit}` : String(qty);
 }
 
 export async function settleAll<T>(jobs: Array<Promise<T>>): Promise<T[]> {

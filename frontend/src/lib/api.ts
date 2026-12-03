@@ -46,6 +46,7 @@ export function getApiErrorMessage(error: unknown) {
 }
 
 api.interceptors.request.use((config) => {
+  config.headers['ngrok-skip-browser-warning'] = '69420';
   const standalone = localStorage.getItem('buildmate-token');
   if (standalone) {
     config.headers.Authorization = `Bearer ${standalone}`;

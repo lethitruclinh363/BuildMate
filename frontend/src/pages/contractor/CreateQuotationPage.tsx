@@ -3,19 +3,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { BackButton } from '@/components/navigation/BackButton';
 import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
-import { ConfirmModal } from '@/components/feedback/ConfirmModal';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { quotationApi, repairApi } from '@/features/chat/services/sprint4.api';
 import { getApiErrorMessage } from '@/lib/api';
+import { guardNumberKeyDown, guardNumberPaste } from '@/lib/numeric-input';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
-import { materialRequirementApi, type MaterialRequirementList } from '@/lib/material-requirement-api';
+import {
+  materialRequirementApi,
+  normalizeMaterialRequirementLists,
+  type MaterialRequirementList,
+} from '@/lib/material-requirement-api';
 import { contractorApi } from '@/lib/partner-api';
 import { vnd } from '@/lib/partner-api';
-import { formatMrlQuantity, formatMrlSpec, mrlIndex, unitLooksLikeQuantity } from '@/lib/mrl-display';
-import { guardNumberKeyDown, guardNumberPaste } from '@/lib/numeric-input';
 import { useI18n } from '@/locales';
 import { useToastStore } from '@/store/toast.store';
 import type { CatalogService } from '@/types/partner';
@@ -23,29 +25,6 @@ import { RepairRequestBrief } from '@/features/repair/components/RepairRequestBr
 import { canCreateQuotation, type QuotationItem, type RepairRequest } from '@/types/sprint4';
 
 type LineDraft = { name: string; quantity: number; unit: string; price: number };
-type MaterialLine = { name: string; specification: string; unit: string; quantity: number; notes: string };
-type MaterialDraft = { name: string; specification: string; unit: string; quantity: string; notes: string };
-const MAX_MATERIAL_ITEMS = 40;
-
-function emptyMaterial(): MaterialDraft {
-  return { name: '', specification: '', unit: '', quantity: '', notes: '' };
-}
-
-function toMaterialLine(row: {
-  name?: string;
-  specification?: string;
-  unit?: string;
-  quantity?: string | number;
-  notes?: string;
-}): MaterialLine {
-  return {
-    name: String(row.name || '').trim(),
-    specification: String(row.specification || '').trim(),
-    unit: String(row.unit || '').trim(),
-    quantity: Number(row.quantity),
-    notes: String(row.notes || '').trim(),
-  };
-}
 
 function toQuotePayloadItems(items: QuotationItem[]) {
   return items
@@ -84,11 +63,6 @@ export function CreateQuotationPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [lockedReason, setLockedReason] = useState('');
-  const [mrl, setMrl] = useState<MaterialRequirementList | null>(null);
-  const [materials, setMaterials] = useState<MaterialLine[]>([]);
-  const [materialDraft, setMaterialDraft] = useState<MaterialDraft>(emptyMaterial());
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!requestId) return;
@@ -107,13 +81,13 @@ export function CreateQuotationPage() {
       const list = Array.isArray(quotes.data.data) ? quotes.data.data : [];
       const last = list[0] as
         | {
-            status?: string;
-            items?: QuotationItem[];
-            transportCost?: number;
-            estimatedDays?: number;
-            note?: string;
-            modificationNote?: string;
-          }
+          status?: string;
+          items?: QuotationItem[];
+          transportCost?: number;
+          estimatedDays?: number;
+          note?: string;
+          modificationNote?: string;
+        }
         | undefined;
       if (last?.status === 'MODIFICATION_REQUEST') {
         setItems(toQuotePayloadItems(last.items || []));
@@ -135,12 +109,8 @@ export function CreateQuotationPage() {
         setLockedReason('');
       }
 
-      const mrlLists = Array.isArray(mrlRes.data.data) ? mrlRes.data.data : [];
-      const nextMrl = mrlLists.find((row) => row.status !== 'CANCELLED') || null;
-      setMrl(nextMrl);
-      if (nextMrl?.items?.length) {
-        setMaterials(nextMrl.items.map((row) => toMaterialLine(row)));
-      }
+      // Safe normalization of material requirement lists
+      normalizeMaterialRequirementLists(mrlRes.data?.data);
     });
   }, [requestId, te]);
 
@@ -159,134 +129,6 @@ export function CreateQuotationPage() {
 
   const removeItem = (index: number) => {
     setItems((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const packedMaterial = (): MaterialLine | null => {
-    const next = toMaterialLine(materialDraft);
-    if (unitLooksLikeQuantity(materialDraft.unit)) {
-      setError(t('mrl.unitLooksLikeQty'));
-      return null;
-    }
-    if (!next.unit) {
-      setError(t('mrl.unitRequired'));
-      return null;
-    }
-    if (!Number.isFinite(next.quantity) || next.quantity <= 0) {
-      setError(t('mrl.qtyMustBePositive'));
-      return null;
-    }
-    if (
-      next.quantity > 1000000 ||
-      Math.abs(next.quantity * 1000 - Math.round(next.quantity * 1000)) >= 1e-8
-    ) {
-      setError(t('mrl.quantityInvalid'));
-      return null;
-    }
-    if (next.name.length < 2) {
-      setError(t('mrl.nameInvalid'));
-      return null;
-    }
-    return next;
-  };
-
-  const addMaterial = () => {
-    if (materials.length >= MAX_MATERIAL_ITEMS) {
-      setError(t('mrl.materialLimit'));
-      return;
-    }
-    const next = packedMaterial();
-    if (!next) return;
-    setMaterials((prev) => [...prev, next]);
-    setMaterialDraft(emptyMaterial());
-    setEditingIndex(null);
-    setError('');
-  };
-
-  const startEditMaterial = (index: number) => {
-    const row = materials[index];
-    if (!row) return;
-    setEditingIndex(index);
-    setMaterialDraft({
-      name: row.name,
-      specification: row.specification,
-      unit: row.unit,
-      quantity: formatMrlQuantity(row.quantity),
-      notes: row.notes,
-    });
-    setError('');
-  };
-
-  const cancelEditMaterial = () => {
-    setEditingIndex(null);
-    setMaterialDraft(emptyMaterial());
-  };
-
-  const saveMaterial = () => {
-    if (editingIndex == null) {
-      addMaterial();
-      return;
-    }
-    const next = packedMaterial();
-    if (!next) return;
-    setMaterials((prev) => prev.map((row, i) => (i === editingIndex ? next : row)));
-    setMaterialDraft(emptyMaterial());
-    setEditingIndex(null);
-    setError('');
-  };
-
-  const removeMaterial = (index: number) => {
-    setMaterials((prev) => prev.filter((_, i) => i !== index));
-    setDeleteIndex(null);
-    if (editingIndex === index) {
-      setEditingIndex(null);
-      setMaterialDraft(emptyMaterial());
-    } else if (editingIndex != null && editingIndex > index) {
-      setEditingIndex(editingIndex - 1);
-    }
-  };
-
-  const canEditMrl = !mrl || mrl.status === 'DRAFT';
-  const materialDraftStarted = Boolean(
-    materialDraft.name.trim() ||
-    materialDraft.specification.trim() ||
-    materialDraft.unit.trim() ||
-    materialDraft.notes.trim() ||
-    materialDraft.quantity.trim()
-  );
-
-  const collectMaterialRows = (): MaterialLine[] | null => {
-    let rows = materials;
-    if (materialDraftStarted) {
-      const next = packedMaterial();
-      if (!next) return null;
-      rows = editingIndex == null
-        ? [...materials, next]
-        : materials.map((row, i) => (i === editingIndex ? next : row));
-    }
-
-    if (rows.length > MAX_MATERIAL_ITEMS) {
-      setError(t('mrl.materialLimit'));
-      return null;
-    }
-    for (const row of rows) {
-      const quantity = Number(row.quantity);
-      if (
-        row.name.trim().length < 2 ||
-        row.name.trim().length > 140 ||
-        row.specification.trim().length > 200 ||
-        !row.unit.trim() ||
-        row.unit.trim().length > 40 ||
-        row.notes.trim().length > 500 ||
-        !Number.isFinite(quantity) ||
-        quantity <= 0 ||
-        quantity > 1000000 ||
-        Math.abs(quantity * 1000 - Math.round(quantity * 1000)) >= 1e-8
-      ) {
-        setError(t('quote.mrlInvalid'));
-        return null;
-      }
-    }
-    return rows;
   };
 
   const onSubmit = async (e: FormEvent) => {
@@ -317,30 +159,11 @@ export function CreateQuotationPage() {
       setError(t('quote.totalMin'));
       return;
     }
-    const rows = collectMaterialRows();
-    if (!rows) return;
-    const mrlItems = rows.map((row) => {
-      const next = toMaterialLine(row);
-      return {
-        name: next.name,
-        specification: next.specification,
-        unit: next.unit,
-        quantity: next.quantity,
-        notes: next.notes,
-      };
-    });
+
     sendingRef.current = true;
     setSaving(true);
     setError('');
     try {
-      if (canEditMrl && (mrlItems.length > 0 || mrl?.status === 'DRAFT')) {
-        const response = await materialRequirementApi.create({ requestId, items: mrlItems });
-        const saved = response.data.data;
-        setMrl(saved);
-        setMaterials((saved.items || []).map((row) => toMaterialLine(row)));
-        setMaterialDraft(emptyMaterial());
-        setEditingIndex(null);
-      }
       await quotationApi.create({
         requestId,
         items: toQuotePayloadItems(items),
@@ -349,7 +172,7 @@ export function CreateQuotationPage() {
         note,
       });
       toast({ kind: 'success', title: t('quote.sentOk') });
-      if (request?.roomId) navigate(`/contractor/chat/${request.roomId}`);
+      if (request?.roomId) navigate(`/contractor/chat/${request.roomId}?repairRequestId=${request.id}`);
       else navigate('/contractor/requests');
     } catch (err) {
       setError(te(getApiErrorMessage(err)) || t('quote.sendFail'));
@@ -512,141 +335,6 @@ export function CreateQuotationPage() {
           </section>
 
           <section className="space-y-3 rounded-[22px] border border-navy-800/8 bg-white p-5 shadow-card">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-copper-600">{t('mrl.title')}</p>
-            <p className="text-sm text-ink-500">{t('quote.mrlLaborHint')}</p>
-            <p className="text-xs text-ink-400">{t('quote.mrlNoPrice')}</p>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-navy-800">{t('quote.mrlAddedCount', { n: materials.length })}</p>
-              <p className="text-xs text-ink-500">{t('mrl.materialCount', { count: materials.length, max: MAX_MATERIAL_ITEMS })}</p>
-            </div>
-            {materials.length ? (
-              <div className="overflow-x-auto rounded-lg border border-navy-800/10">
-                <table className="min-w-[36rem] w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-navy-800/8 text-center text-xs uppercase tracking-[0.12em] text-ink-400">
-                      <th className="px-3 py-2 font-medium">{t('mrl.stt')}</th>
-                      <th className="px-3 py-2 font-medium">{t('mrl.name')}</th>
-                      <th className="px-3 py-2 font-medium">{t('mrl.spec')}</th>
-                      <th className="px-3 py-2 font-medium">{t('mrl.qtyShort')}</th>
-                      <th className="px-3 py-2 font-medium">{t('mrl.unit')}</th>
-                      <th className="px-3 py-2 font-medium">{t('quote.mrlActions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {materials.map((row, index) => (
-                      <tr key={`${row.name}-${index}`} className="border-b border-navy-800/8 align-top">
-                        <td className="px-3 py-2.5 text-center text-ink-400">{mrlIndex(index)}</td>
-                        <td className="px-3 py-2.5 text-center">
-                          <p className="font-semibold text-navy-800">{row.name}</p>
-                          {row.notes ? <p className="mt-0.5 text-xs text-ink-400">{row.notes}</p> : null}
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-ink-600">{formatMrlSpec(row.specification) || t('mrl.specMissing')}</td>
-                        <td className="px-3 py-2.5 text-center font-semibold text-navy-800">{formatMrlQuantity(row.quantity)}</td>
-                        <td className="px-3 py-2.5 text-center text-ink-600">{formatMrlSpec(row.unit)}</td>
-                        <td className="px-3 py-2.5">
-                          {canEditMrl ? (
-                            <div className="flex justify-center gap-2">
-                              <button type="button" className="text-xs font-medium text-navy-800 hover:underline" onClick={() => startEditMaterial(index)}>
-                                {t('quote.editMaterial')}
-                              </button>
-                              <button type="button" className="text-xs font-medium text-red-600 hover:underline" onClick={() => setDeleteIndex(index)}>
-                                {t('mrl.remove')}
-                              </button>
-                            </div>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-sm text-ink-400">{t('mrl.emptyItems')}</p>
-            )}
-            {canEditMrl ? (
-              <>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Input
-                      id="mrl-name"
-                      label={t('mrl.name')}
-                      placeholder={t('mrl.namePh')}
-                      maxLength={140}
-                      value={materialDraft.name}
-                      onChange={(e) => setMaterialDraft((row) => ({ ...row, name: e.target.value }))}
-                    />
-                  </div>
-                  <Input
-                    id="mrl-spec"
-                    label={t('mrl.spec')}
-                    placeholder={t('mrl.specPh')}
-                    maxLength={200}
-                    value={materialDraft.specification}
-                    onChange={(e) => setMaterialDraft((row) => ({ ...row, specification: e.target.value }))}
-                  />
-                  <Input
-                    id="mrl-unit"
-                    label={t('mrl.unitLabel')}
-                    placeholder={t('mrl.unitPh')}
-                    maxLength={40}
-                    value={materialDraft.unit}
-                    onChange={(e) => setMaterialDraft((row) => ({ ...row, unit: e.target.value }))}
-                    error={unitLooksLikeQuantity(materialDraft.unit) ? t('mrl.unitLooksLikeQty') : undefined}
-                  />
-                  <Input
-                    id="mrl-qty"
-                    label={t('mrl.qty')}
-                    type="number"
-                    min={0.001}
-                    max={1000000}
-                    step="0.001"
-                    placeholder={t('mrl.qtyPh')}
-                    value={materialDraft.quantity}
-                    onKeyDown={(e) => guardNumberKeyDown(e, 0.001)}
-                    onPaste={(e) => guardNumberPaste(e, 0.001)}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw === '') {
-                        setMaterialDraft((row) => ({ ...row, quantity: '' }));
-                        return;
-                      }
-                      const next = Number(raw);
-                      if (!Number.isFinite(next) || next < 0) return;
-                      setMaterialDraft((row) => ({ ...row, quantity: raw }));
-                    }}
-                  />
-                  <Input
-                    id="mrl-notes"
-                    label={t('mrl.notes')}
-                    placeholder={t('mrl.notesPh')}
-                    maxLength={500}
-                    value={materialDraft.notes}
-                    onChange={(e) => setMaterialDraft((row) => ({ ...row, notes: e.target.value }))}
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {editingIndex == null ? (
-                    <Button type="button" variant="outline" size="sm" onClick={addMaterial}>
-                      {t('quote.addToList')}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button type="button" size="sm" onClick={saveMaterial}>
-                        {t('quote.saveMaterial')}
-                      </Button>
-                      <Button type="button" variant="outline" size="sm" onClick={cancelEditMaterial}>
-                        {t('common.cancel')}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-ink-500">{t('mrl.contractorLocked')}</p>
-            )}
-          </section>
-
-          <section className="space-y-3 rounded-[22px] border border-navy-800/8 bg-white p-5 shadow-card">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-copper-600">{t('quote.extraSection')}</p>
             <Input
               id="days"
@@ -715,17 +403,10 @@ export function CreateQuotationPage() {
                 <dt className="text-sm text-ink-600">{t('quote.time')}</dt>
                 <dd className="text-right text-sm font-medium text-navy-800">{t('quote.daysWork', { n: estimatedDays })}</dd>
               </div>
-              <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-sm text-ink-600">{t('mrl.title')}</dt>
-                <dd className="text-right text-sm font-medium text-navy-800">
-                  {t('quote.mrlCount', { n: materials.length })} · {t('quote.mrlQuotedSeparately')}
-                </dd>
-              </div>
             </dl>
             <div className="mt-3 border-t border-navy-800/10 pt-3">
               <p className="text-sm text-ink-600">{t('quote.total')}</p>
               <p className="mt-0.5 text-2xl font-semibold text-navy-800">{vnd(totals.total)}</p>
-              <p className="mt-1 text-xs text-ink-500">{t('quote.mrlNoPrice')}</p>
             </div>
             {lockedReason ? <p className="mt-3 text-sm text-amber-700">{lockedReason}</p> : null}
             {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
@@ -735,17 +416,6 @@ export function CreateQuotationPage() {
           </div>
         </aside>
       </form>
-      <ConfirmModal
-        open={deleteIndex != null}
-        title={t('quote.removeMaterialTitle')}
-        description={t('quote.removeMaterialBody')}
-        tone="danger"
-        confirmLabel={t('mrl.remove')}
-        onOpenChange={(open) => !open && setDeleteIndex(null)}
-        onConfirm={() => {
-          if (deleteIndex != null) removeMaterial(deleteIndex);
-        }}
-      />
     </PageTransition>
   );
 }

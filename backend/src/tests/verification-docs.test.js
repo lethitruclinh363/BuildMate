@@ -47,16 +47,16 @@ describe('verification documents', () => {
     );
   });
 
-  it('accepts a material store without a certificate', () => {
+  it('accepts a material store with business license and no eKYC/ID card', () => {
     assert.equal(
-      verificationDocsReady(profile(['CCCD_FRONT', 'CCCD_BACK', 'BUSINESS_LICENSE']), 'MATERIAL_STORE_OWNER'),
+      verificationDocsReady(profile(['BUSINESS_LICENSE']), 'MATERIAL_STORE_OWNER'),
       true
     );
   });
 
-  it('still requires both ID card sides and a license for a material store', () => {
+  it('rejects a material store missing business license', () => {
     assert.equal(
-      verificationDocsReady(profile(['CCCD_FRONT', 'BUSINESS_LICENSE', 'CERTIFICATE']), 'MATERIAL_STORE_OWNER'),
+      verificationDocsReady(profile(['CCCD_FRONT']), 'MATERIAL_STORE_OWNER'),
       false
     );
   });

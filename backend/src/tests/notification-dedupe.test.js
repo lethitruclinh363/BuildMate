@@ -75,7 +75,8 @@ describe('notification duplication — one successful action, one toast', () => 
     assert.match(contractor, /id: `orders\.progress\.saved:\$\{order\.id\}/);
 
     const pay = readFe('features/payments/pages/PaymentPage.tsx');
-    assert.match(pay, /id: `pay\.success:\$\{id\}`/);
+    assert.match(pay, /payingRef\.current/);
+    assert.doesNotMatch(pay, /mockSuccess/);
 
     const customer = readFe('pages/customer/CustomerOrderDetailPage.tsx');
     assert.match(customer, /push\(\{ id: toastId/);

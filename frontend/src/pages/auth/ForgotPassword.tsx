@@ -95,7 +95,7 @@ export default function ForgotPassword() {
     if (e) e.preventDefault();
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      setError(t('auth.emailRequired') || 'Vui lòng nhập email.');
+      setError(t('auth.emailRequired'));
       return;
     }
     setError('');

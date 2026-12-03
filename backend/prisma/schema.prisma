@@ -638,6 +638,7 @@ model material_requirement_lists {
   updated_at       DateTime @default(now()) @db.Timestamptz(6)
   material_requirement_items material_requirement_items[]
   material_quotes            material_quotes[]
+  reviews                    reviews[]
   parent_list                material_requirement_lists?  @relation("mrl_parent", fields: [parent_list_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
   child_lists                material_requirement_lists[] @relation("mrl_parent")
   repair_requests            repair_requests? @relation(fields: [repair_request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_mrl_repair_request")
@@ -943,6 +944,7 @@ model reviews {
   legacy_mongo_id                       String?        @unique @db.VarChar(24)
   service_order_id                      BigInt?
   material_order_id                     BigInt?
+  material_requirement_list_id         BigInt?
   customer_user_id                      BigInt
   target_user_id                        BigInt
   target_type                           String         @db.VarChar(30)
@@ -958,10 +960,12 @@ model reviews {
   users_reviews_customer_user_idTousers users          @relation("reviews_customer_user_idTousers", fields: [customer_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reviews_customer")
   material_orders                       material_orders? @relation(fields: [material_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reviews_material_order")
   service_orders                        service_orders? @relation(fields: [service_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reviews_order")
+  material_requirement_lists           material_requirement_lists? @relation(fields: [material_requirement_list_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reviews_material_requirement_list")
   users_reviews_target_user_idTousers   users          @relation("reviews_target_user_idTousers", fields: [target_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_reviews_target")
 
   @@unique([service_order_id, customer_user_id, target_user_id, target_type], map: "uq_reviews_party_per_order")
   @@unique([material_order_id], map: "uq_reviews_material_order")
+  @@unique([material_requirement_list_id], map: "uq_reviews_material_requirement_list")
   @@index([target_user_id, target_type, created_at(sort: Desc)], map: "idx_reviews_target_created")
 }
 

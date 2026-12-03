@@ -1,48 +1,33 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreditCard } from 'lucide-react';
+import { CreditCard, Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAsync } from '@/hooks/useAsync';
 import { loadAdminDirectory } from '@/hooks/useDirectory';
-import { adminApi } from '@/services/admin.api';
 import { Badge } from '@/components/Badge';
-import { Button } from '@/components/Button';
 import { DataTable } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import { Spinner } from '@/components/Spinner';
 import { StatCard } from '@/components/StatCard';
-import { TextArea } from '@/components/Input';
+import { AdminPagination } from '@/components/AdminPagination';
 import { formatDate, paymentStatusLabel, vnd } from '@/lib/utils';
 import { useReturnState } from '@/lib/navigation';
-import { getApiErrorMessage } from '@/services/api';
-import { useToastStore } from '@/stores/toast.store';
 
 export function PaymentsPage() {
   const { t } = useTranslation();
   const back = useReturnState();
-  const { data, loading, error, reload } = useAsync(loadAdminDirectory, []);
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const push = useToastStore((s) => s.push);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const { data, loading, error, reload } = useAsync(loadAdminDirectory, [], 'admin-directory');
 
   if (loading) return <Spinner />;
   if (error || !data) return <ErrorState body={error || undefined} onRetry={reload} />;
 
-  const refund = async (id: string) => {
-    if (!window.confirm(`${t('pages.mockWarning')}\n\n${t('pages.confirmRefund')}`)) return;
-    setBusy(true);
-    try {
-      await adminApi.refundPayment(id, reason || t('pages.adminRefund'));
-      push('success', t('pages.mockRefundPosted'));
-      await reload();
-    } catch (err) {
-      push('error', getApiErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const total = data.payments.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const pagedPayments = data.payments.slice((page - 1) * limit, page * limit);
 
   return (
     <div>
@@ -51,18 +36,31 @@ export function PaymentsPage() {
         title={t('pages.payments')}
         description={t('pages.paymentsDesc')}
       />
+
+      {/* Read-Only Notice */}
+      <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900 leading-relaxed shadow-sm">
+        <Info className="h-4 w-4 shrink-0 text-sky-600 mt-0.5" />
+        <div>
+          <p className="font-semibold text-sky-950">{t('adminPayments.ledgerTitle')}</p>
+          <p className="mt-0.5">
+            {t('adminPayments.ledgerDesc')}{' '}
+            <Link to="/escrow" className="font-semibold text-[#173B4F] underline hover:text-[#2B6280]">
+              {t('adminPayments.ledgerLink')}
+            </Link>.
+          </p>
+        </div>
+      </div>
+
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label={t('pages.revenue')} value={vnd(data.analytics.finance.commission)} />
         <StatCard label={t('pages.paidCount')} value={data.analytics.finance.paidCount} />
         <StatCard label={t('pages.visibleRows')} value={data.payments.length} />
       </div>
-      <div className="mb-4 max-w-xl">
-        <TextArea label={t('pages.defaultRefund')} value={reason} onChange={setReason} rows={2} />
-      </div>
+
       <DataTable
-        columns={[t('pages.amount'), t('pages.type'), t('pages.status'), t('pages.order'), t('pages.paidAt'), '']}
+        columns={[t('pages.amount'), t('pages.type'), t('pages.status'), t('pages.order'), t('pages.paidAt'), t('adminPayments.colStatusNotes')]}
         empty={<EmptyState icon={<CreditCard className="h-5 w-5" />} title={t('pages.noPayments')} />}
-        rows={data.payments.map((row) => [
+        rows={pagedPayments.map((row) => [
           vnd(row.amount),
           row.type,
           <Badge key={`${row.id}-s`} tone={row.status === 'PAID' ? 'success' : row.status === 'REFUNDED' ? 'warn' : 'navy'}>
@@ -72,15 +70,30 @@ export function PaymentsPage() {
             {t('pages.openOrder')}
           </Link>,
           formatDate(row.paidAt),
-          row.status === 'PAID' ? (
-            <Button key={`${row.id}-r`} variant="danger" loading={busy} onClick={() => void refund(row.id)}>
-              {t('pages.refund')}
-            </Button>
+          row.status === 'REFUNDED' ? (
+            <span key={`${row.id}-ref`} className="text-xs text-amber-700 font-medium">
+              {t('adminPayments.refundedNote', { date: row.refundedAt ? `(${formatDate(row.refundedAt)})` : '' })}
+            </span>
           ) : (
-            '—'
+            <span key={`${row.id}-paid`} className="text-xs text-emerald-700 font-medium">
+              {t('adminPayments.paymentRecorded')}
+            </span>
           ),
         ])}
       />
+      {total > 20 || totalPages > 1 ? (
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          limit={limit}
+          onPageChange={setPage}
+          onLimitChange={(newLimit) => {
+            setLimit(newLimit);
+            setPage(1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

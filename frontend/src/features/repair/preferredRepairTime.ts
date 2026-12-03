@@ -19,8 +19,14 @@ export function formatPreferredRepairTime(
 ) {
   if (unit !== 'HOUR' && unit !== 'DAY') return t('request.preferredTimeUnset');
   if (!Number.isInteger(value) || value == null) return t('request.preferredTimeUnset');
-  if (unit === 'HOUR') return t('request.preferredTimeWithinHour', { n: value });
-  return t('request.preferredTimeWithinDay', { n: value });
+  if (unit === 'HOUR') {
+    return value === 1
+      ? (t('request.preferredTimeWithin1Hour') || t('request.preferredTimeWithinHour', { n: 1 }))
+      : t('request.preferredTimeWithinHour', { n: value });
+  }
+  return value === 1
+    ? (t('request.preferredTimeWithin1Day') || t('request.preferredTimeWithinDay', { n: 1 }))
+    : t('request.preferredTimeWithinDay', { n: value });
 }
 
 export function formatPreferredRepairTimePreview(

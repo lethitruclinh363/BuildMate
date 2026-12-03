@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { PageHeader } from '@/components/dashboard/PageHeader';
+import { ShieldAlert } from 'lucide-react';
 import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { BackButton } from '@/components/navigation/BackButton';
-import { Card } from '@/components/ui/Card';
 import { useOrderDetail } from '@/features/orders/hooks/useOrderDetail';
 import { getApiErrorMessage } from '@/lib/api';
 import { useI18n } from '@/locales';
@@ -43,11 +42,30 @@ export function CustomerComplaintPage() {
 
   return (
     <PageTransition>
-      <BackButton fallback={`/customer/orders/${order.id}`} />
-      <PageHeader eyebrow={t('complaint.eyebrow')} title={order.title} description={order.orderCode} />
-      <Card hover={false} className="max-w-lg">
-        <ComplaintForm onSubmit={(p) => void submit(p)} busy={busy} />
-      </Card>
+      <div className="mx-auto max-w-xl space-y-6">
+        <BackButton fallback={`/customer/orders/${order.id}`} />
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <div className="flex items-center gap-2 text-rose-600 mb-1">
+            <ShieldAlert className="h-5 w-5" />
+            <span className="text-xs font-semibold uppercase tracking-wider">
+              {t('complaint.eyebrow')}
+            </span>
+          </div>
+          <h1 className="text-2xl font-bold text-navy-800">
+            {order.title}
+          </h1>
+          {order.orderCode ? (
+            <p className="mt-1 font-mono text-xs text-copper-600">
+              {t('orders.orderCodeLabel')} {order.orderCode}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          <ComplaintForm onSubmit={(p) => void submit(p)} busy={busy} />
+        </div>
+      </div>
     </PageTransition>
   );
 }

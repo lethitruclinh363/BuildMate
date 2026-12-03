@@ -23,14 +23,21 @@ function required(name) {
 }
 
 function databaseUrl() {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  if (process.env.DATABASE_URL) {
+    if (!process.env.DATABASE_URL.includes('connection_limit')) {
+      const sep = process.env.DATABASE_URL.includes('?') ? '&' : '?';
+      return `${process.env.DATABASE_URL}${sep}connection_limit=5&pool_timeout=10`;
+    }
+    return process.env.DATABASE_URL;
+  }
   const user = encodeURIComponent(required('PGUSER'));
   const password = encodeURIComponent(required('PGPASSWORD'));
   const host = required('PGHOST');
   const port = process.env.PGPORT || '5432';
   const database = encodeURIComponent(required('PGDATABASE'));
   const ssl = String(process.env.PGSSL || 'false').toLowerCase() === 'true' ? '?sslmode=require' : '';
-  return `postgresql://${user}:${password}@${host}:${port}/${database}${ssl}`;
+  const sep = ssl ? '&' : '?';
+  return `postgresql://${user}:${password}@${host}:${port}/${database}${ssl}${sep}connection_limit=5&pool_timeout=10`;
 }
 
 if (!process.env.DATABASE_URL) {
