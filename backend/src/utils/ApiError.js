@@ -8,6 +8,9 @@ class ApiError extends Error {
     this.statusCode = statusCode;
     this.status = statusCode;
     this.details = details;
+    if (details && typeof details === 'object' && details.code) {
+      this.code = details.code;
+    }
     this.isOperational = true;
   }
 }

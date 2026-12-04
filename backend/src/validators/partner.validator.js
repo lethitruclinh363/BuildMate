@@ -223,6 +223,11 @@ const storePublicProfileSchema = z.object({
   showroomNote: z.string().trim().max(500).optional().or(z.literal('')),
   deliveryNote: z.string().trim().max(500).optional().or(z.literal('')),
   serviceRadiusKm: finiteNumber().min(1).max(50).optional(),
+  deliveryEnabled: z.boolean().optional(),
+  baseDeliveryFee: finiteNumber().min(0).optional(),
+  freeDeliveryRadiusKm: finiteNumber().min(0).max(50).optional(),
+  deliveryFeePerKm: finiteNumber().min(0).optional(),
+  minimumOrderAmount: finiteNumber().min(0).optional(),
 }).strict();
 
 const verificationChangeSchema = z.object({

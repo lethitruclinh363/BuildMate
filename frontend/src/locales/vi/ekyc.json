@@ -1,6 +1,6 @@
 {
   "title": "Xác minh danh tính (eKYC)",
-  "intro": "BuildMate dùng eKYC để xác nhận hồ sơ Chủ đội thợ hoặc Chủ cửa hàng vật liệu thuộc đúng người đứng tên. Kết quả phục vụ xét duyệt đối tác, không thay cho phê duyệt của quản trị viên.",
+  "intro": "BuildMate dùng eKYC để xác nhận hồ sơ Chủ đội thợ thuộc đúng người đứng tên. Kết quả phục vụ xét duyệt đối tác, không thay cho phê duyệt của quản trị viên.",
   "progress": "Bước {step}/6",
   "close": "Đóng",
   "start": "Bắt đầu xác minh",

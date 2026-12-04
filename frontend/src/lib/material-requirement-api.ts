@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { PaginationMeta } from '@/types/user';
 
 export type MaterialRequirementItem = {
   id: string;
@@ -25,23 +26,70 @@ export type MaterialQuote = {
   storeId: string;
   status: string;
   deliveryFee: number;
+  distanceKm?: number | null;
   note?: string;
   items: MaterialQuoteLine[];
+  acceptedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type DeliveryEstimate = {
+  isConfigured: boolean;
+  deliveryEnabled: boolean;
+  distanceKm: number | null;
+  distanceMethod: 'ROAD' | 'AIR' | null;
+  distanceLabel: string;
+  serviceRadiusKm: number;
+  freeDeliveryRadiusKm: number;
+  baseDeliveryFee: number;
+  deliveryFeePerKm: number;
+  deliveryFee: number;
+  isDeliverable: boolean;
+  reason?: string;
+  deliveryNote?: string;
 };
 
 export type MaterialRequirementList = {
   id: string;
   requestId: string;
   contractorId: string;
+  contractorName?: string;
   customerId?: string;
   customerName?: string;
+  orderId?: string;
+  orderCode?: string;
+  orderStatus?: string;
+  roomId?: string;
+  chatSynced?: boolean;
   siteAddress?: string;
   siteLat?: number | null;
   siteLng?: number | null;
   requestTitle?: string;
   storeId?: string;
   storeName?: string;
+  storeLat?: number | null;
+  storeLng?: number | null;
+  storeAddress?: string;
+  storeDeliveryEnabled?: boolean | null;
+  storeServiceRadiusKm?: number | null;
+  storeFreeDeliveryRadiusKm?: number | null;
+  storeBaseDeliveryFee?: number | null;
+  storeDeliveryFeePerKm?: number | null;
+  storeDeliveryNote?: string;
+  deliveryEstimate?: DeliveryEstimate | null;
   status: string;
+  rejectReason?: string;
+  rejectedBy?: 'STORE' | 'CUSTOMER' | string | null;
+  rejectedAt?: string;
+  confirmedAt?: string;
+  storeCompletedAt?: string | null;
+  storeConfirmMethod?: string | null;
+  customerCompletedAt?: string | null;
+  customerConfirmMethod?: string | null;
+  completedAt?: string | null;
+  hasReviewed?: boolean;
+  review?: any;
   note?: string;
   title?: string;
   parentListId?: string;
@@ -94,7 +142,40 @@ export type CatalogMatch = {
   image?: string;
 };
 
-type Envelope<T> = { data: T; message?: string };
+export interface MaterialRequirementQueryParams {
+  repairRequestId?: string;
+  page?: number;
+  limit?: number;
+  status?: string;
+  search?: string;
+  storeId?: string;
+  sort?: string;
+}
+
+export type MaterialRequirementStoreOption = {
+  id: string;
+  name: string;
+};
+
+export type MaterialRequirementMinePayload =
+  | MaterialRequirementList[]
+  | { items: MaterialRequirementList[]; stores?: MaterialRequirementStoreOption[] };
+
+export function normalizeMaterialRequirementLists(
+  raw: MaterialRequirementMinePayload | null | undefined
+): MaterialRequirementList[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if ('items' in raw && Array.isArray(raw.items)) return raw.items;
+  return [];
+}
+
+type Envelope<T> = {
+  data: T;
+  message?: string;
+  pagination?: PaginationMeta;
+  meta?: { stores?: MaterialRequirementStoreOption[] };
+};
 
 export const materialRequirementApi = {
   create: (body: { requestId: string; note?: string; items?: Partial<MaterialRequirementItem>[] }) =>
@@ -105,10 +186,10 @@ export const materialRequirementApi = {
     note?: string;
     items: Array<{ name: string; specification?: string; unit?: string; quantity: number; notes?: string }>;
   }) => api.post<Envelope<MaterialRequirementList>>('/material-requirements/direct', body),
-  mine: (params?: { repairRequestId?: string }) =>
-    api.get<Envelope<MaterialRequirementList[]>>('/material-requirements', {
+  mine: <T = MaterialRequirementList[]>(params?: MaterialRequirementQueryParams) =>
+    api.get<Envelope<T>>('/material-requirements', {
       silent: true,
-      params: params?.repairRequestId ? { repairRequestId: params.repairRequestId } : undefined,
+      params,
     }),
   get: (id: string) => api.get<Envelope<MaterialRequirementList>>(`/material-requirements/${id}`, { silent: true }),
   addItem: (id: string, body: Partial<MaterialRequirementItem>) =>
@@ -122,15 +203,22 @@ export const materialRequirementApi = {
     api.patch<Envelope<MaterialRequirementList>>(`/material-requirements/${id}`, body),
   send: (id: string, storeId: string) =>
     api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/send`, { storeId }),
+  sendToCustomer: (id: string) =>
+    api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/send-to-customer`, {}),
   cancel: (id: string) => api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/cancel`, {}),
   catalog: (id: string) =>
     api.get<Envelope<CatalogMatch[]>>(`/material-requirements/${id}/catalog-matches`, { silent: true }),
   eligibleStores: (id: string) =>
     api.get<Envelope<EligibleStore[]>>(`/material-requirements/${id}/eligible-stores`, { silent: true }),
-  quote: (id: string, body: { items: Array<{ itemId: string; unitPrice: number; availableQty: number; note?: string }>; deliveryFee?: number; note?: string }) =>
+  quote: (id: string, body: { items: Array<{ itemId: string; unitPrice: number; availableQty: number; note?: string }>; deliveryFee?: number; distanceKm?: number; note?: string }) =>
     api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/quotes`, body),
   confirm: (id: string) => api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/confirm`, {}),
-  reject: (id: string) => api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/reject`, {}),
+  storeComplete: (id: string) =>
+    api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/store-complete`, {}),
+  customerComplete: (id: string) =>
+    api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/customer-complete`, {}),
+  reject: (id: string, body?: { reason?: string }) =>
+    api.post<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/reject`, body || {}),
   fulfill: (id: string, status: 'PREPARING' | 'DELIVERING' | 'DELIVERED') =>
     api.patch<Envelope<MaterialRequirementList>>(`/material-requirements/${id}/fulfillment`, { status }),
 };

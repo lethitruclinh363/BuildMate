@@ -119,10 +119,7 @@ export function StoreCategorySelector({
     const systemHit = findSystemCategoryMatch(display, system);
     if (systemHit) {
       const matchLabel = categoryDisplayLabel(systemHit, t);
-      setProposalError(
-        t('auth.onboardCategorySystemGuide', { name: matchLabel }) ||
-          `Danh mục này đã có trong hệ thống (${matchLabel}). Vui lòng chọn trực tiếp từ danh mục hệ thống ở trên.`
-      );
+      setProposalError(t('auth.onboardCategorySystemGuide', { name: matchLabel }));
       setProposalSuccess('');
       return;
     }
@@ -190,7 +187,7 @@ export function StoreCategorySelector({
               className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-navy-800/30 bg-white px-4 py-2 text-sm font-semibold text-navy-800 hover:border-navy-800/60 hover:bg-navy-50 transition"
             >
               <Plus className="h-4 w-4" />
-              {t('auth.onboardOtherService') || '+ Khác'}
+              {t('auth.onboardOtherService')}
             </button>
           ) : null}
         </div>
@@ -213,8 +210,7 @@ export function StoreCategorySelector({
             </button>
           </div>
           <p className="mt-1 text-xs text-navy-600">
-            {t('auth.onboardCategoryOtherLead') ||
-              'Nếu mặt hàng kinh doanh chưa có trong danh mục hệ thống, bạn có thể gửi đề xuất để Admin xét duyệt.'}
+            {t('auth.onboardCategoryOtherLead')}
           </p>
 
           <div className="mt-3">
@@ -302,7 +298,7 @@ export function StoreCategorySelector({
                   onClick={() => {
                     if (isApproved) toggleApprovedCustom(item);
                   }}
-                  title={isApproved ? (isPicked ? 'Bỏ chọn' : 'Chọn danh mục này') : undefined}
+                  title={isApproved ? (isPicked ? t('common.deselect') : t('common.select')) : undefined}
                 >
                   <span className="font-semibold">{item.name}</span>
                   <span

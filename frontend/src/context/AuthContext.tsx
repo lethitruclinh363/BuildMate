@@ -10,6 +10,7 @@ import {
 import type { AxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { clearPartnerNav } from '@/features/ekyc/ekycNav';
+import { queryCache } from '@/lib/cache';
 import { authApi, type GoogleLoginBody, type GoogleLoginResult } from '@/services/auth.api';
 import { useAuthStore } from '@/store/auth.store';
 import { setAppLanguage, t } from '@/locales';
@@ -196,6 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* vẫn xóa session local */
     }
+    queryCache.clear();
     applySession(null, null);
     if (userId) clearPartnerNav(userId);
   }, [applySession, currentUser?.id]);

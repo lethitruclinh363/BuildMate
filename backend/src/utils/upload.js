@@ -28,6 +28,7 @@ const UPLOAD_SCOPES = Object.freeze({
   repair: 'repair',
   chat: 'chat',
   progress: 'progress',
+  reviews: 'reviews',
 });
 
 function extensionOf(filename = '') {

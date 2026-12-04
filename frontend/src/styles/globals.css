@@ -23,8 +23,8 @@
 
 @media (min-width: 768px) {
   .explore-customer .explore-stage {
-    height: calc(100dvh - 6.75rem);
-    max-height: calc(100dvh - 6.75rem);
+    height: calc(100dvh - 4rem);
+    max-height: calc(100dvh - 4rem);
   }
 }
 
@@ -46,9 +46,17 @@
   }
 
   .explore-customer .explore-split {
-    height: clamp(34rem, calc(100dvh - 15.25rem), 46.25rem);
-    min-height: clamp(34rem, calc(100dvh - 15.25rem), 46.25rem);
+    height: clamp(34rem, calc(100dvh - 12.75rem), 46.25rem);
+    min-height: clamp(34rem, calc(100dvh - 12.75rem), 46.25rem);
   }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 html,

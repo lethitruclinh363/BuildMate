@@ -8,6 +8,7 @@ const reviewController = require('../controllers/reviewController');
 
 const router = express.Router();
 
+router.get('/mine', authenticate, authorize(ROLES.CUSTOMER), reviewController.listMine);
 router.get('/user/:id', reviewController.listForUser);
 router.post('/', authenticate, authorize(ROLES.CUSTOMER), validate(reviewSchema), reviewController.create);
 router.post('/:id/reply', authenticate, authorize(ROLES.CONTRACTOR, ROLES.MATERIAL_STORE_OWNER), validate(reviewReplySchema), reviewController.reply);

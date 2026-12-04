@@ -9,6 +9,7 @@ export type {
   OrderPayment,
   ProgressUpdate,
   OrderDetail,
+  OrderComplaintSummary,
 } from '@buildmate/shared/types/order';
 
 export type OrderFilter = 'all' | 'processing' | 'in_progress' | 'waiting' | 'completed' | 'cancelled';

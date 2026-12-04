@@ -5,6 +5,7 @@ const { VERIFICATION_STATUS } = require('../models/ContractorProfile');
 const { Store, ContractorProfile } = require('../repositories/partnerAccess');
 const { ApiError } = require('../utils/ApiError');
 const materialCategoryService = require('./material-category.service');
+const { parsePagination, buildPaginationMeta } = require('../utils/pagination');
 
 async function assertMaterialStore(storeId, { published = false } = {}) {
   const store = await Store.findById(storeId);
@@ -20,10 +21,17 @@ async function assertMaterialStore(storeId, { published = false } = {}) {
   return store;
 }
 
-async function listMaterials(storeId) {
+async function listMaterials(storeId, query = {}) {
   await assertMaterialStore(storeId);
-  const items = await Material.find({ storeId }).sort({ createdAt: -1 });
-  return items.map((item) => item.toPublic());
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { storeId };
+  const [total, rows] = await Promise.all([
+    Material.countDocuments(filter),
+    Material.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+  ]);
+  const items = rows.map((item) => item.toPublic());
+  const pagination = buildPaginationMeta(total, page, limit);
+  return { items, pagination };
 }
 
 async function withCanonicalCategory(store, payload) {

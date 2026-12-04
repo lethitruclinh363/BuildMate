@@ -6,7 +6,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Logo } from '@/components/brand/Logo';
@@ -16,6 +16,8 @@ import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { NotificationBell } from '@/features/notification/components/NotificationBell';
 import { OrderRealtimeListener } from '@/features/orders/components/OrderRealtimeListener';
 import { FinanceRealtimeListener } from '@/features/payments/components/FinanceRealtimeListener';
+import { PageContentSkeleton } from '@/components/feedback/PageContentSkeleton';
+import { prefetchRoute, prefetchRoleRoutes } from '@/lib/routePrefetch';
 import { cn } from '@/lib/cn';
 import { mediaUrl } from '@/lib/partner-api';
 import { useI18n } from '@/locales';
@@ -62,10 +64,10 @@ const variantTheme: Record<
     main: 'bg-[#f3f5f8]',
     dense: true,
   },
-  // Same navy-gray family as contractor (#29404d); solid active for store identity
+  // Same navy-gray family and active styling for both partner dashboards
   store: {
     aside: 'bg-[#29404d]',
-    activeNav: 'bg-[#3A5866] font-semibold text-white',
+    activeNav: 'bg-white/10 font-semibold text-white',
     header: 'bg-paper-50/95',
     main: 'bg-[#f3f5f8]',
     dense: true,
@@ -74,9 +76,8 @@ const variantTheme: Record<
 
 function accountPath(role: UserRole) {
   if (role === 'MATERIAL_STORE_OWNER') return '/store/profile';
-  if (role === 'CUSTOMER' || role === 'CONTRACTOR') {
-    return `/${role.toLowerCase()}/profile`;
-  }
+  if (role === 'CONTRACTOR') return '/contractor/account';
+  if (role === 'CUSTOMER') return '/customer/profile';
   return '/login';
 }
 
@@ -97,6 +98,10 @@ export function DashboardShell({
   const location = useLocation();
   const theme = variantTheme[variant];
 
+  useEffect(() => {
+    if (user?.role) prefetchRoleRoutes(user.role);
+  }, [user?.role]);
+
   if (!user) return null;
 
   const dashboardPath = variant === 'customer' ? '/customer/dashboard' : user.role === 'MATERIAL_STORE_OWNER' ? '/store/dashboard' : '/contractor/dashboard';
@@ -105,40 +110,44 @@ export function DashboardShell({
     <>
       <div className={cn('flex items-center justify-between px-4', theme.dense ? 'h-14' : 'h-16')}>
         <Logo inverted compact={collapsed && !mobileOpen} to={dashboardPath} />
-        {mobileOpen || variant !== 'store' ? (
-          <button
-            type="button"
-            onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed((v) => !v))}
-            className="rounded-full bg-white/10 p-1.5 hover:bg-white/15"
-            aria-label={t('header.toggleSidebar')}
-          >
-            {mobileOpen ? <X className="h-4 w-4" /> : collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed((v) => !v))}
+          className="rounded-full bg-white/10 p-1.5 hover:bg-white/15"
+          aria-label={t('header.toggleSidebar')}
+        >
+          {mobileOpen ? <X className="h-4 w-4" /> : collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+        </button>
       </div>
-      <nav className={cn('flex-1 space-y-1 overflow-y-auto px-3 py-3', theme.dense && 'py-2')}>
+      <nav className={cn('flex-1 overflow-y-auto px-3', theme.dense ? 'space-y-0.5 py-2' : 'space-y-1 py-3')}>
         {items.map((item, index) => {
-          const showSection = Boolean(item.section) && item.section !== items[index - 1]?.section && (!collapsed || mobileOpen);
+          const isCollapsedDesktop = collapsed && !mobileOpen;
+          const showSection = Boolean(item.section) && item.section !== items[index - 1]?.section && !isCollapsedDesktop;
           const active = navItemActive(item.to, item.end, location.pathname, location.search);
           return (
             <div key={`${item.to}-${item.label}`}>
               {showSection ? (
-                <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase text-white/45">{item.section}</p>
+                <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-white/45">
+                  {item.section}
+                </p>
               ) : null}
               <NavLink
                 to={item.to}
                 end={item.end}
+                title={isCollapsedDesktop ? item.label : undefined}
+                onMouseEnter={() => prefetchRoute(item.to)}
                 onClick={() => setMobileOpen(false)}
                 className={() =>
                   cn(
-                    'flex items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm font-medium text-white/70 hover:bg-white/8 hover:text-white',
-                    theme.dense ? 'py-2' : 'py-2.5',
+                    'flex items-center gap-3 rounded-xl text-sm font-medium text-white/70 transition-colors hover:bg-white/8 hover:text-white',
+                    theme.dense ? 'h-9 px-3' : 'h-10 px-3',
+                    isCollapsedDesktop && 'justify-center px-0',
                     active && theme.activeNav
                   )
                 }
               >
                 <item.icon className="h-4 w-4 shrink-0" />
-                {!collapsed || mobileOpen ? item.label : null}
+                {!isCollapsedDesktop ? <span className="truncate">{item.label}</span> : null}
               </NavLink>
             </div>
           );
@@ -232,7 +241,9 @@ export function DashboardShell({
         <main className={cn('flex-1', theme.dense ? 'p-3 md:p-6' : 'p-4 md:p-8')}>
           <OrderRealtimeListener />
           <FinanceRealtimeListener />
-          {children ?? <Outlet />}
+          <Suspense fallback={<PageContentSkeleton variant={variant} />}>
+            {children ?? <Outlet />}
+          </Suspense>
         </main>
       </div>
     </div>

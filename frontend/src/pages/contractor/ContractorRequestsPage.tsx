@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { EmptyState } from '@/components/dashboard/EmptyState';
@@ -8,42 +8,49 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Pagination } from '@/components/ui/Pagination';
 import { itemListClass, ListRow } from '@/components/ui/surfaces';
 import { repairApi } from '@/features/chat/services/sprint4.api';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { getApiErrorMessage } from '@/lib/api';
 import { mediaUrl } from '@/lib/partner-api';
 import { useReturnState } from '@/lib/navigation';
 import { labeled, useI18n } from '@/locales';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { CACHE_TTL } from '@/lib/cache';
 import { canCreateQuotation, type RepairRequest } from '@/types/sprint4';
+import type { PaginationMeta } from '@/types/user';
 
 export function ContractorRequestsPage() {
   const { t, te } = useI18n();
   const back = useReturnState();
-  const [rows, setRows] = useState<RepairRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const filled = useRef(false);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
 
-  const load = () => {
-    if (!filled.current) setLoading(true);
-    return repairApi
-      .received()
-      .then((res) => {
-        filled.current = true;
-        setRows(res.data.data || []);
-        setError(null);
-      })
-      .catch((err) => setError(te(getApiErrorMessage(err))))
-      .finally(() => setLoading(false));
-  };
+  const {
+    data,
+    loading,
+    error: queryError,
+    refetch,
+  } = useCachedQuery<{ items: RepairRequest[]; pagination?: PaginationMeta }>(
+    ['contractor-received-requests', page, limit],
+    async () => {
+      const res = await repairApi.received({ page, limit });
+      const items = Array.isArray(res.data.data) ? res.data.data : (res.data.data as any)?.items || [];
+      const pagination = res.data.pagination || (res.data.data as any)?.pagination;
+      return { items, pagination };
+    },
+    { staleTime: CACHE_TTL.ORDERS }
+  );
 
-  useEffect(() => {
-    void load();
-  }, []);
+  const rows = data?.items || [];
+  const pagination = data?.pagination;
+
+  const error = queryError ? te(getApiErrorMessage(queryError)) : null;
 
   if (loading && rows.length === 0) return <DashboardSkeleton />;
-  if (error && rows.length === 0) return <ErrorState body={error} onRetry={() => void load()} />;
+  if (error && rows.length === 0) return <ErrorState body={error} onRetry={() => void refetch()} />;
 
   return (
     <PageTransition>
@@ -101,6 +108,9 @@ export function ContractorRequestsPage() {
                       <p className="text-sm text-ink-400">
                         {item.customer?.name} · {item.address || t('contractorRequests.siteFallback')}
                       </p>
+                      <div className="mt-2">
+                        <PreferredRepairTimeBadge item={item} />
+                      </div>
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-600">{item.description}</p>
                     </div>
                   </div>
@@ -112,17 +122,17 @@ export function ContractorRequestsPage() {
                     </Button>
                     {item.status === 'PENDING' ? (
                       <>
-                        <Button size="sm" onClick={() => void repairApi.accept(item.id).then(load)}>
+                        <Button size="sm" onClick={() => void repairApi.accept(item.id).then(() => void refetch())}>
                           {t('contractorRequests.accept')}
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => void repairApi.reject(item.id).then(load)}>
+                        <Button size="sm" variant="outline" onClick={() => void repairApi.reject(item.id).then(() => void refetch())}>
                           {t('contractorRequests.decline')}
                         </Button>
                       </>
                     ) : null}
                     {item.roomId ? (
                       <Button asChild size="sm" variant="outline">
-                        <Link to={`/contractor/chat/${item.roomId}`} state={back}>{t('request.openChat')}</Link>
+                        <Link to={`/contractor/chat/${item.roomId}?repairRequestId=${item.id}`} state={back}>{t('request.openChat')}</Link>
                       </Button>
                     ) : null}
                     {canCreateQuotation(item.status) ? (
@@ -139,6 +149,19 @@ export function ContractorRequestsPage() {
           })}
         </div>
       )}
+      {pagination && (pagination.totalPages > 1 || (pagination.total || 0) > 20) ? (
+        <Pagination
+          page={page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={limit}
+          onPageChange={setPage}
+          onLimitChange={(newLimit) => {
+            setLimit(newLimit);
+            setPage(1);
+          }}
+        />
+      ) : null}
     </PageTransition>
   );
 }

@@ -41,6 +41,27 @@ export default defineConfig(({ mode }) => {
     preview: {
       port: 5174,
       strictPort: true,
+      proxy: {
+        '/api': proxyTarget,
+        '/uploads': proxyTarget,
+      },
+    },
+    build: {
+      chunkSizeWarningLimit: 800,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('@vietmap/vietmap-gl-js')) return 'vendor-vietmap';
+              if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+              if (id.includes('framer-motion')) return 'vendor-motion';
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('i18next')) return 'vendor-i18n';
+              if (id.includes('react') || id.includes('zustand') || id.includes('axios')) return 'vendor-framework';
+            }
+          },
+        },
+      },
     },
   };
 });

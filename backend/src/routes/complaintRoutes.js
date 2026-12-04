@@ -10,6 +10,7 @@ const router = express.Router();
 const partyRoles = [authenticate, authorize(ROLES.CUSTOMER, ROLES.CONTRACTOR)];
 
 router.get('/my', authenticate, complaintController.mine);
+router.get('/:id', authenticate, complaintController.getById);
 router.post('/', ...partyRoles, validate(complaintSchema), complaintController.create);
 
 module.exports = router;

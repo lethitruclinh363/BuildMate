@@ -59,11 +59,41 @@ export function isMaterialCategoryPick(value: unknown): value is MaterialCategor
   return Boolean(name) && name.length <= 80 && (item.type === 'SYSTEM' || item.type === 'CUSTOM');
 }
 
+export const CATEGORY_CANONICAL_MAP: Record<string, string> = {
+  'xi măng': 'Cement',
+  'sơn': 'Paint',
+  'ống': 'Pipe',
+  'gạch': 'Tiles',
+  'thép': 'Steel',
+  'lớp chống thấm': 'Waterproof coat',
+  'dụng cụ': 'Tools',
+  'phụ kiện': 'Fixtures',
+  'chống thấm': 'Waterproofing',
+  'điện': 'Electrical',
+  'ống nước': 'Plumbing',
+  'sơn nhà': 'Painting',
+  'ốp lát': 'Tiling',
+  'xây tô': 'Masonry',
+  'nội thất': 'Interior',
+  'sửa chữa': 'Repair',
+  'xây dựng': 'Construction',
+  'sửa chữa tổng hợp': 'General repair',
+};
+
+export function canonicalCategoryKey(name: string): string {
+  if (!name) return '';
+  const normalized = normalizeCategoryName(name);
+  return CATEGORY_CANONICAL_MAP[normalized] || name;
+}
+
 export function categoryDisplayLabel(item: { name: string; type?: string }, translate: (key: string) => string) {
   if (item.type === 'CUSTOM') return item.name;
-  const hit = translate(`category.${item.name}`);
-  if (!hit || hit === '—' || hit === `category.${item.name}`) return item.name;
-  return hit;
+  const canonical = canonicalCategoryKey(item.name);
+  const hit = translate(`category.${canonical}`);
+  if (hit && hit !== '—' && hit !== `category.${canonical}`) return hit;
+  const directHit = translate(`category.${item.name}`);
+  if (directHit && directHit !== '—' && directHit !== `category.${item.name}`) return directHit;
+  return item.name;
 }
 
 export function findSystemCategoryMatch(value: string, system: MaterialCategoryPick[]) {

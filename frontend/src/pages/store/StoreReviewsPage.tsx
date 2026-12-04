@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
+import { ImageViewer, type ViewerSlide } from '@/components/media/ProfileMedia';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { DashboardSkeleton } from '@/components/dashboard/Skeleton';
 import { EmptyState } from '@/components/dashboard/EmptyState';
@@ -34,6 +35,7 @@ export function StoreReviewsPage() {
   const [reportFor, setReportFor] = useState('');
   const [reportText, setReportText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [viewer, setViewer] = useState<{ slides: ViewerSlide[]; index: number } | null>(null);
 
   function load(nextPage = page) {
     setLoading(true);
@@ -171,6 +173,20 @@ export function StoreReviewsPage() {
                     <p className="mt-1 text-xs font-semibold text-navy-800">{t('review.received')}</p>
                   ) : null}
                   {row.comment ? <p className="mt-2 text-sm leading-6 text-ink-600">{row.comment}</p> : null}
+                  {row.images && row.images.length > 0 ? (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {row.images.map((src, imgIdx) => (
+                        <button
+                          key={imgIdx}
+                          type="button"
+                          onClick={() => setViewer({ slides: row.images.map((s, i) => ({ src: mediaUrl(s), alt: `Review photo ${i + 1}` })), index: imgIdx })}
+                          className="h-16 w-16 overflow-hidden rounded-lg border border-slate-200 hover:opacity-90 transition"
+                        >
+                          <img src={mediaUrl(src)} alt="" className="h-full w-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   {row.contractorReply ? (
                     <p className="mt-3 rounded-2xl bg-navy-800/5 px-3 py-2 text-sm leading-6 text-navy-800">{row.contractorReply}</p>
                   ) : null}
@@ -211,6 +227,12 @@ export function StoreReviewsPage() {
           <Button type="button" variant="outline" disabled={page >= pageCount || loading} onClick={() => setPage((value) => value + 1)}>{t('review.next')}</Button>
         </div>
       ) : null}
+      <ImageViewer
+        slides={viewer?.slides || []}
+        index={viewer ? viewer.index : null}
+        onClose={() => setViewer(null)}
+        onChange={(next) => setViewer((cur) => (cur ? { ...cur, index: next } : cur))}
+      />
     </PageTransition>
   );
 }

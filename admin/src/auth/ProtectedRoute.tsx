@@ -8,7 +8,7 @@ export function ProtectedRoute() {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
 
-  if (loading) return <Spinner />;
+  if (loading && !user) return <Spinner />;
   if (!token || !user) return <Navigate to="/login" replace />;
   if (user.role !== 'ADMIN') return <ForbiddenPage />;
   return <Outlet />;
@@ -18,7 +18,7 @@ export function GuestOnly() {
   const loading = useAuthStore((s) => s.loading);
   const user = useAuthStore((s) => s.user);
 
-  if (loading) return <Spinner />;
+  if (loading && !user) return <Spinner />;
   if (user?.role === 'ADMIN') return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }

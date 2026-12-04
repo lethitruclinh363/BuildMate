@@ -36,8 +36,22 @@ function classifyError(err, { isProd = false } = {}) {
     return { status: 401, message: 'Invalid or expired token', details: null };
   }
 
+  // Sanitize internal database / Prisma errors so they never leak queries, file paths or stack traces
+  if (
+    err.name?.includes('Prisma') ||
+    err.message?.includes('prisma') ||
+    err.message?.includes('Prisma') ||
+    (typeof err.code === 'string' && err.code.startsWith('P20'))
+  ) {
+    return {
+      status: 500,
+      message: 'Internal server error',
+      details: null,
+    };
+  }
+
   const status = Number(err.statusCode) || 500;
-  const message = status === 500 && isProd ? 'Internal server error' : err.message || 'Request failed';
+  const message = status === 500 ? 'Internal server error' : err.message || 'Request failed';
   return { status, message, details: err.details || null };
 }
 

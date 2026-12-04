@@ -137,9 +137,9 @@ async function userId(legacyId) {
 
 const orderInclude = {
   locations: true,
-  stores: { select: { legacy_mongo_id: true } },
-  users_material_orders_customer_user_idTousers: { select: { legacy_mongo_id: true } },
-  users_material_orders_store_owner_user_idTousers: { select: { legacy_mongo_id: true } },
+  stores: { select: { legacy_mongo_id: true, name: true } },
+  users_material_orders_customer_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
+  users_material_orders_store_owner_user_idTousers: { select: { legacy_mongo_id: true, full_name: true } },
   material_order_items: { include: { materials: { select: { legacy_mongo_id: true } } }, orderBy: { sort_order: 'asc' } },
   material_order_status_history: {
     include: { users: { select: { legacy_mongo_id: true } } },
@@ -171,6 +171,8 @@ class PgMaterialOrder {
       customerId: legacyOf(this.customerId),
       storeId: legacyOf(this.storeId),
       storeOwnerId: legacyOf(this.storeOwnerId),
+      customerName: this.customerName || '',
+      storeName: this.storeName || '',
       items: this.items.map((item) => ({
         materialId: legacyOf(item.materialId),
         nameSnapshot: item.nameSnapshot,
@@ -233,6 +235,8 @@ function orderFromRow(row) {
     customerId: row.users_material_orders_customer_user_idTousers?.legacy_mongo_id || '',
     storeId: row.stores?.legacy_mongo_id || '',
     storeOwnerId: row.users_material_orders_store_owner_user_idTousers?.legacy_mongo_id || '',
+    customerName: row.users_material_orders_customer_user_idTousers?.full_name || '',
+    storeName: row.stores?.name || row.users_material_orders_store_owner_user_idTousers?.full_name || '',
     items: (row.material_order_items || []).map((item) => ({
       materialId: item.materials?.legacy_mongo_id || '',
       nameSnapshot: item.name_snapshot,

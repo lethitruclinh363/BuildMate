@@ -29,8 +29,38 @@ const refund = asyncHandler(async (req, res) => {
 });
 
 const earnings = asyncHandler(async (req, res) => {
-  const data = await commissionService.earningsForContractor(req.user.id);
-  return success(res, data, 'Earnings retrieved');
+  const data = await commissionService.earningsForContractor(req.user.id, req.query);
+  return success(res, data, 'Earnings retrieved', 200, data.pagination);
 });
 
-module.exports = { checkout, mockSuccess, listForOrder, listForQuotation, refund, earnings };
+const vnpayReturn = asyncHandler(async (req, res) => {
+  const isHtml = req.headers.accept && req.headers.accept.includes('text/html');
+  const params = { ...req.query, ...req.body };
+
+  // If a browser directly navigated to this backend endpoint instead of frontend, redirect to frontend return page
+  if (isHtml && req.method === 'GET') {
+    const frontendUrl = process.env.VNPAY_RETURN_URL || 'http://localhost:5173/customer/payment/vnpay-return';
+    const qs = new URLSearchParams(req.query).toString();
+    return res.redirect(`${frontendUrl}?${qs}`);
+  }
+
+  const data = await paymentService.handleVnPayReturn(params);
+  return success(res, data, data.message || 'VNPAY return processed');
+});
+
+const vnpayIpn = asyncHandler(async (req, res) => {
+  const params = { ...req.query, ...req.body };
+  const rsp = await paymentService.handleVnPayIpn(params);
+  return res.status(200).json(rsp);
+});
+
+module.exports = {
+  checkout,
+  mockSuccess,
+  listForOrder,
+  listForQuotation,
+  refund,
+  earnings,
+  vnpayReturn,
+  vnpayIpn,
+};

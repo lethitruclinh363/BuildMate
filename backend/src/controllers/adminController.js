@@ -1,6 +1,6 @@
 const fs = require('fs');
 const { asyncHandler } = require('../utils/asyncHandler');
-const { success } = require('../utils/response');
+const { success, paginated } = require('../utils/response');
 const adminService = require('../services/adminService');
 const adminUserService = require('../services/adminUserService');
 const catalogService = require('../services/catalogService');
@@ -17,9 +17,15 @@ const listCustomers = asyncHandler(async (_req, res) => {
   return success(res, data, 'Customers retrieved');
 });
 
-const listRepairOrders = asyncHandler(async (_req, res) => {
-  const data = await adminService.listRepairOrders();
-  return success(res, data, 'Repair orders retrieved');
+const listRepairOrders = asyncHandler(async (req, res) => {
+  const result = await adminService.listOrders(req.query);
+  const items = Array.isArray(result) ? result : result.items;
+  return paginated(res, items, result.pagination, 'Orders retrieved', 200, { statistics: result.statistics });
+});
+
+const getMaterialOrder = asyncHandler(async (req, res) => {
+  const data = await adminService.getMaterialOrderDetail(req.params.id);
+  return success(res, data, 'Material order retrieved');
 });
 
 const getCustomer = asyncHandler(async (req, res) => {
@@ -28,8 +34,9 @@ const getCustomer = asyncHandler(async (req, res) => {
 });
 
 const list = asyncHandler(async (req, res) => {
-  const data = await adminService.listVerifications(req.query.status);
-  return success(res, data, 'Partner applications retrieved');
+  const result = await adminService.listVerifications(req.query.status, req.query);
+  const items = Array.isArray(result) ? result : result.items;
+  return paginated(res, items, result.pagination, 'Partner applications retrieved');
 });
 
 const getOne = asyncHandler(async (req, res) => {
@@ -60,11 +67,9 @@ const serveDocument = asyncHandler(async (req, res, next) => {
 });
 
 const auditLogs = asyncHandler(async (req, res) => {
-  const data = await adminService.listAudit({
-    action: req.query.action,
-    limit: req.query.limit,
-  });
-  return success(res, data, 'Audit logs retrieved');
+  const result = await adminService.listAudit(req.query);
+  const items = Array.isArray(result) ? result : result.items;
+  return paginated(res, items, result.pagination, 'Audit logs retrieved');
 });
 
 const analytics = asyncHandler(async (_req, res) => {
@@ -78,10 +83,11 @@ const financeSummary = asyncHandler(async (_req, res) => {
   return success(res, data, 'Mock finance ledger retrieved');
 });
 
-const listEscrows = asyncHandler(async (_req, res) => {
+const listEscrows = asyncHandler(async (req, res) => {
   const adminFinanceService = require('../services/adminFinanceService');
-  const data = await adminFinanceService.listEscrows();
-  return success(res, data, 'Mock escrow register retrieved');
+  const result = await adminFinanceService.listEscrows(req.query);
+  const items = Array.isArray(result) ? result : result.items;
+  return paginated(res, items, result.pagination, 'Mock escrow register retrieved');
 });
 
 const getCommissionRule = asyncHandler(async (_req, res) => {
@@ -174,6 +180,8 @@ module.exports = {
   stats,
   listCustomers,
   listRepairOrders,
+  listOrders: listRepairOrders,
+  getMaterialOrder,
   getCustomer,
   list,
   getOne,

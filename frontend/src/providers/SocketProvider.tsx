@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { notificationMessage, notificationTitle } from '@/features/notification/notificationLabel';
+import { resolveNotificationSemantic } from '@/features/notification/notificationSemantic';
 import { t } from '@/locales';
 import { useToastStore } from '@/store/toast.store';
 import type { AppNotification, ChatMessage } from '@/types/sprint4';
@@ -28,7 +29,7 @@ const SocketContext = createContext<SocketContextValue>({
 
 function socketOrigin() {
   const apiUrl = import.meta.env.VITE_API_URL as string | undefined;
-  if (!apiUrl) return undefined;
+  if (!apiUrl || apiUrl.startsWith('/')) return undefined;
   return apiUrl.replace(/\/api\/?$/, '');
 }
 
@@ -79,10 +80,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         if (!n?.isRead) setUnread((count) => count + 1);
         return [n, ...prev].slice(0, 40);
       });
-      if (roleRef.current === 'CONTRACTOR' || roleRef.current === 'CUSTOMER') {
+      if (roleRef.current === 'CONTRACTOR' || roleRef.current === 'CUSTOMER' || roleRef.current === 'MATERIAL_STORE_OWNER') {
+        const semantic = resolveNotificationSemantic(n);
+        const dedupeKey = (n.meta?.dedupeKey as string) || n.id;
         useToastStore.getState().push({
           id: n.id,
-          kind: 'info',
+          dedupeKey,
+          kind: semantic.toLowerCase() as any,
+          semanticType: semantic,
           title: notificationTitle(t, n),
           body: notificationMessage(t, n),
           link: n.link,

@@ -245,7 +245,7 @@ export function ServiceCatalogPage() {
                     <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
                       item.status === 'INACTIVE' ? 'bg-[#F1F5F9] text-[#64748B]' : 'bg-[#DCFCE7] text-[#166534]'
                     }`}>
-                      {item.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE'}
+                      {item.status === 'INACTIVE' ? t('catalog.inactiveOption') : t('catalog.activeOption')}
                     </span>
                   </td>
                   <td className="px-4 py-3.5">

@@ -35,16 +35,19 @@ function assertDeliveryPolicy(store, patch = {}) {
   return policy;
 }
 
-function quoteDelivery(policy, distanceKm) {
+function quoteDelivery(policy, distanceKm, { roundUp = false } = {}) {
   const distance = Number(distanceKm);
-  if (!policy.deliveryEnabled) {
+  if (!policy || !policy.deliveryEnabled) {
     return { deliverable: false, reason: 'DELIVERY_DISABLED', chargeableDistanceKm: null, shippingFee: null };
   }
   if (!Number.isFinite(distance) || distance < 0 || distance > policy.serviceRadiusKm) {
     return { deliverable: false, reason: 'OUT_OF_RANGE', chargeableDistanceKm: null, shippingFee: null };
   }
-  const chargeableDistanceKm = Math.max(distance - policy.freeDeliveryRadiusKm, 0);
-  const shippingFee = policy.baseDeliveryFee + chargeableDistanceKm * policy.deliveryFeePerKm;
+  let chargeableDistanceKm = Math.max(distance - (policy.freeDeliveryRadiusKm || 0), 0);
+  if (roundUp && chargeableDistanceKm > 0) {
+    chargeableDistanceKm = Math.ceil(chargeableDistanceKm);
+  }
+  const shippingFee = Number(policy.baseDeliveryFee || 0) + chargeableDistanceKm * Number(policy.deliveryFeePerKm || 0);
   return { deliverable: true, reason: null, chargeableDistanceKm, shippingFee };
 }
 

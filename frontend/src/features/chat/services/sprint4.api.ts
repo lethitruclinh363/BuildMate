@@ -5,8 +5,10 @@ import type { AppNotification, ChatMessage, ChatRoom, Quotation, QuotationAccept
 export const repairApi = {
   create: (form: FormData) =>
     api.post<ApiResponse<RepairRequest>>('/repair-requests', form, { timeout: 60000 }),
-  mine: () => api.get<ApiResponse<RepairRequest[]>>('/repair-requests/my'),
-  received: () => api.get<ApiResponse<RepairRequest[]>>('/repair-requests/received'),
+  mine: (params?: { page?: number; limit?: number }) =>
+    api.get<ApiResponse<RepairRequest[]>>('/repair-requests/my', { params }),
+  received: (params?: { page?: number; limit?: number }) =>
+    api.get<ApiResponse<RepairRequest[]>>('/repair-requests/received', { params }),
   get: (id: string) => api.get<ApiResponse<RepairRequest>>(`/repair-requests/${id}`),
   accept: (id: string) => api.patch<ApiResponse<RepairRequest>>(`/repair-requests/${id}/accept`),
   reject: (id: string) => api.patch<ApiResponse<RepairRequest>>(`/repair-requests/${id}/reject`),
@@ -18,9 +20,13 @@ export const chatApi = {
   room: (id: string) => api.get<ApiResponse<ChatRoom>>(`/chat/rooms/${id}`),
   openStoreRoom: (storeId: string) =>
     api.post<ApiResponse<ChatRoom>>(`/chat/stores/${storeId}/rooms`, {}),
-  messages: (id: string, limit = 50, includePeerRooms = false) =>
+  messages: (id: string, limit = 50, includePeerRooms = false, before?: string) =>
     api.get<ApiResponse<ChatMessage[]>>(`/chat/rooms/${id}/messages`, {
-      params: { limit, includePeerRooms: includePeerRooms ? 'true' : undefined },
+      params: {
+        limit,
+        includePeerRooms: includePeerRooms ? 'true' : undefined,
+        before: before || undefined,
+      },
     }),
   send: (id: string, content: string) =>
     api.post<ApiResponse<ChatMessage>>(`/chat/rooms/${id}/messages`, { type: 'TEXT', content }),
@@ -54,7 +60,7 @@ type NotificationPage = ApiResponse<{ items: AppNotification[]; unread: number; 
 const notificationLoads = new Map<string, Promise<import('axios').AxiosResponse<NotificationPage>>>();
 
 export const notificationApi = {
-  list: (page = 1, limit = 40) => {
+  list: (page = 1, limit = 20) => {
     const key = `${page}:${limit}`;
     const current = notificationLoads.get(key);
     if (current) return current;

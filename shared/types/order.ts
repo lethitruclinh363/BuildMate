@@ -53,6 +53,18 @@ export interface ProgressUpdate {
   [key: string]: unknown;
 }
 
+export interface OrderComplaintSummary {
+  id: string;
+  reason?: string;
+  description?: string;
+  status: 'OPEN' | 'PROCESSING' | 'RESOLVED' | 'REJECTED';
+  createdAt?: string;
+  adminNote?: string;
+  decision?: string | null;
+  outcome?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
 export interface OrderDetail extends Order {
   items?: Array<{ id: string; name: string; quantity: number; price: number; type?: string; unit?: string }>;
   customer?: { id: string; name: string; email?: string; phone?: string } | null;
@@ -60,6 +72,11 @@ export interface OrderDetail extends Order {
   progress?: ProgressUpdate[];
   payment?: OrderPayment | null;
   roomId?: string;
+  pendingComplaint?: OrderComplaintSummary | null;
+  pendingContractorRequest?: OrderComplaintSummary | null;
+  latestContractorRequest?: OrderComplaintSummary | null;
+  latestComplaint?: OrderComplaintSummary | null;
+  refundApproved?: boolean;
 }
 
 export interface ProgressSubmitResult {

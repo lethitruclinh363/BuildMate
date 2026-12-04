@@ -1,6 +1,6 @@
 {
   "title": "Identity verification (eKYC)",
-  "intro": "BuildMate uses eKYC to confirm that a contractor or material-store profile belongs to the named owner. The result supports partner review and is not an administrator approval.",
+  "intro": "BuildMate uses eKYC to confirm that a contractor profile belongs to the named owner. The result supports partner review and is not an administrator approval.",
   "progress": "Step {step}/6",
   "close": "Close",
   "start": "Start verification",

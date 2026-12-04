@@ -1,4 +1,6 @@
 import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/locales/i18n';
 import { vietmapApiKey, vietmapgl, vietmapStyleUrl } from '@/lib/vietmap';
 
 export interface AdminMapPoint {
@@ -44,7 +46,7 @@ class MapGuard extends Component<{ children: ReactNode; fallbackText?: string; c
     if (this.state.failed) {
       return (
         <div className={`grid place-items-center bg-[#F1F5F9] px-4 text-center text-sm text-[#7E92A2] ${this.props.className || 'h-[280px]'}`}>
-          {this.props.fallbackText || 'Bản đồ tạm thời không khả dụng.'}
+          {this.props.fallbackText || i18n.t('map.unavailable')}
         </div>
       );
     }
@@ -57,7 +59,7 @@ export function AdminVietMapView({
   zoom = 15,
   actorKind = 'contractor',
   address,
-  fallbackText = 'Không thể tải bản đồ lúc này.',
+  fallbackText,
   className = 'h-[280px] w-full',
 }: {
   center: AdminMapPoint;
@@ -67,6 +69,8 @@ export function AdminVietMapView({
   fallbackText?: string;
   className?: string;
 }) {
+  const { t } = useTranslation();
+  const defaultFallback = fallbackText || t('map.unavailable');
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<vietmapgl.Map | null>(null);
   const markerRef = useRef<vietmapgl.Marker | null>(null);
@@ -175,13 +179,13 @@ export function AdminVietMapView({
   if (failed || !apiKey) {
     return (
       <div className={`grid place-items-center rounded-xl bg-[#F8FAFC] border border-[#E1E7ED] px-4 text-center text-sm text-[#7E92A2] ${className}`}>
-        {fallbackText}
+        {defaultFallback}
       </div>
     );
   }
 
   return (
-    <MapGuard fallbackText={fallbackText} className={className}>
+    <MapGuard fallbackText={defaultFallback} className={className}>
       <div ref={containerRef} className={className} />
     </MapGuard>
   );

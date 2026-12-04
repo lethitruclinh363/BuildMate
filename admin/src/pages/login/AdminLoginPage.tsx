@@ -164,7 +164,7 @@ export function AdminLoginPage() {
               {busy ? (
                 <span className="inline-flex items-center gap-2">
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  <span>Đang xác thực...</span>
+                  <span>{t('auth.authenticating')}</span>
                 </span>
               ) : (
                 <>
@@ -183,7 +183,7 @@ export function AdminLoginPage() {
 
       {/* Clean Footer */}
       <footer className="relative z-10 py-5 text-center text-xs text-[#94A3B8]">
-        © 2026 BuildMate Management System · Cổng vận hành nội bộ bảo mật
+        © 2026 BuildMate Management System · {t('auth.internalPortal')}
       </footer>
     </div>
   );

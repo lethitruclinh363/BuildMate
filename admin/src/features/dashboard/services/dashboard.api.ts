@@ -1,7 +1,7 @@
 import { loadAdminDirectory, type AdminDirectory } from '@/hooks/useDirectory';
 import { adminApi } from '@/services/admin.api';
 import { cached } from '@/lib/cache';
-import { vnd } from '@/lib/utils';
+import { auditActionLabel, vnd } from '@/lib/utils';
 import { dayLabels, monthLabels } from '@/features/dashboard/lib/format';
 import type {
   ActivityItem,
@@ -44,7 +44,7 @@ function mapActivity(directory: AdminDirectory): ActivityItem[] {
   return directory.audit.slice(0, 14).map((row) => {
     const action = row.action;
     let tone: ActivityItem['tone'] = 'info';
-    let title = action.replaceAll('_', ' ');
+    let title = auditActionLabel(action);
     if (action.includes('PAYMENT')) {
       tone = 'money';
       title = 'dash.actPayment';

@@ -35,7 +35,7 @@ function readAdmin(rel) {
 }
 
 describe('Flow 13 GMV and commission formulas', () => {
-  it('keeps 10_000_000 quote as 1_500_000 deposit / 1_000_000 fee / 500_000 hold / 8_500_000 remaining', () => {
+  it('keeps 10_000_000 quote as 1_500_000 deposit / 1_000_000 fee / 500_000 hold (5% of order total) / 8_500_000 remaining', () => {
     const snap = snapshotContractorQuote(10_000_000);
     assert.equal(snap.depositAmount, 1_500_000);
     assert.equal(snap.platformFee, 1_000_000);

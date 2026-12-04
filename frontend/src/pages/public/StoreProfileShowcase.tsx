@@ -147,13 +147,28 @@ export function StoreProfileShowcase({
       </div>
 
       <Card hover={false}>
-        <h2 className="font-display text-xl text-navy-800">{t('storePublic.deliveryPolicy')}</h2>
-        <p className="mt-3 text-sm leading-6 text-ink-600">
-          {profile.deliveryEnabled
-            ? t('storePublic.deliveryConsultOn', { km: profile.serviceRadiusKm || 0 })
-            : t('storePublic.deliveryOff')}
-        </p>
-        {profile.deliveryNote ? <p className="mt-4 text-sm leading-6 text-ink-600">{profile.deliveryNote}</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl text-navy-800">{t('storePublic.deliveryDistanceTitle')}</h2>
+          {profile.deliveryEnabled ? (
+            <Badge tone="success">{t('storePublic.deliverySupportedBadge')}</Badge>
+          ) : (
+            <Badge tone="mist">{t('storePublic.pickupOnlyBadge')}</Badge>
+          )}
+        </div>
+        {profile.deliveryEnabled ? (
+          <div className="mt-4 space-y-2 text-sm text-ink-600">
+            <p>• <span className="font-medium text-navy-800">{t('storePublic.estimatedRadiusFact')}:</span> {profile.serviceRadiusKm ?? 5} km</p>
+            <p>• <span className="font-medium text-navy-800">{t('storePublic.first5KmFact')}:</span> {vnd(profile.baseDeliveryFee ?? 0)}</p>
+            <p>• <span className="font-medium text-navy-800">{t('storePublic.exceeding5KmFact')}:</span> +{vnd(profile.deliveryFeePerKm ?? 0)}/km</p>
+            <p className="mt-2 text-xs text-ink-500 italic">
+              * {t('orders.note')}: {profile.deliveryNote ? profile.deliveryNote : t('storePublic.deliveryFeeActualNote')}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm leading-6 text-ink-500">
+            {t('storePublic.pickupOnlyNote')}
+          </p>
+        )}
       </Card>
 
       <section>
@@ -246,7 +261,7 @@ export function StoreProfileShowcase({
         )}
       </section>
 
-      {profile.contractorId ? <PublicReviewList targetUserId={String(profile.contractorId)} targetType="MATERIAL_STORE" /> : null}
+      <PublicReviewList targetUserId={String(profile.contractorId || profile.id || '')} targetType="MATERIAL_STORE" />
 
       <Card hover={false}>
         <h2 className="font-display text-xl text-navy-800">{t('storePublic.contactTitle')}</h2>

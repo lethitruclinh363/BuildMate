@@ -1,3 +1,5 @@
+import type { PaginationMeta } from './api';
+
 export type VerificationStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
 export type DocumentType = 'BUSINESS_LICENSE' | 'CERTIFICATE' | 'CCCD_FRONT' | 'CCCD_BACK' | 'ID_CARD' | 'STORE_IMAGE' | 'PORTFOLIO';
 export type ComplaintStatus = 'OPEN' | 'PROCESSING' | 'RESOLVED' | 'REJECTED';
@@ -426,6 +428,11 @@ export interface OrderPaymentsPayload {
     remainingAmount: number;
     due?: number;
     escrowStatus?: string | null;
+    payoutStatus?: string | null;
+    payoutAmount?: number | null;
+    releasedAmount?: number | null;
+    releasedAt?: string | null;
+    isPaidOut?: boolean;
     depositAmount?: number | null;
     platformFee?: number | null;
     contractorHold?: number | null;
@@ -433,12 +440,150 @@ export interface OrderPaymentsPayload {
   items: Payment[];
 }
 
+export interface AdminMaterialOrderItem {
+  id: string;
+  itemId: string;
+  name: string;
+  specification?: string;
+  quantity: number;
+  availableQty: number;
+  unit: string;
+  unitPrice: number;
+  lineTotal: number;
+  note?: string;
+}
+
+export interface AdminMaterialOrderDetail {
+  id: string;
+  _id?: string;
+  orderCode: string;
+  requestCode: string;
+  title: string;
+  status: 'CONFIRMED' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED' | string;
+  customer: {
+    id: string;
+    name: string;
+    phone?: string;
+    email?: string;
+  };
+  store: {
+    id: string;
+    name: string;
+    phone?: string;
+    address?: string;
+  };
+  siteAddress?: string;
+  quote?: {
+    id: string;
+    status: string;
+    items: AdminMaterialOrderItem[];
+    materialAmount: number;
+    deliveryFee: number;
+    totalAmount: number;
+    distanceKm?: number | null;
+    note?: string;
+    createdAt?: string;
+    acceptedAt?: string;
+  } | null;
+  completion: {
+    confirmedAt?: string | null;
+    storeCompletedAt?: string | null;
+    storeConfirmMethod?: 'MANUAL' | 'SYSTEM_AUTO' | string | null;
+    customerCompletedAt?: string | null;
+    customerConfirmMethod?: 'MANUAL' | 'SYSTEM_AUTO' | string | null;
+    completedAt?: string | null;
+  };
+  review?: {
+    id: string;
+    rating: number;
+    comment: string;
+    images: string[];
+    customerName: string;
+    createdAt: string;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminOrderListItem {
+  id: string;
+  _id?: string;
+  orderCode: string;
+  requestCode?: string;
+  title: string;
+  customerId: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  contractorId?: string;
+  contractorName?: string;
+  storeId?: string;
+  storeName?: string;
+  storePhone?: string;
+  siteAddress?: string;
+  storeAddress?: string;
+  amount: number;
+  totalAmount?: number;
+  materialAmount?: number;
+  deliveryFee?: number;
+  itemsCount?: number;
+  status: string;
+  paymentStatus?: string;
+  confirmedAt?: string | null;
+  storeCompletedAt?: string | null;
+  storeConfirmMethod?: string | null;
+  customerCompletedAt?: string | null;
+  customerConfirmMethod?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminOrdersStatistics {
+  total: number;
+  completed: number;
+  cancelled: number;
+}
+
+export interface AdminOrdersPayload {
+  items: AdminOrderListItem[];
+  pagination: PaginationMeta;
+  statistics: AdminOrdersStatistics;
+}
+
 export interface OrderDetail extends Order {
   payment: Payment | null;
+  finance?: any;
+  connectionFee?: {
+    rate: number;
+    amount: number;
+    recordedAmount: number;
+    status: 'PENDING' | 'RECORDED' | 'REVERSED';
+    recordedAt: string | null;
+    commissionId: string | null;
+  } | null;
+  escrow?: {
+    status?: string;
+    payoutStatus?: string;
+    payoutAmount?: number;
+    releasedAmount?: number;
+    releasedAt?: string;
+    [key: string]: any;
+  } | null;
+  escrowActions?: {
+    canPayout: boolean;
+    payoutBlock: string | null;
+    canRefund: boolean;
+    refundBlock: string | null;
+  } | null;
+  pendingComplaint?: { id: string; status?: string; reason?: string } | null;
+  payoutStatus?: string;
+  isPaidOut?: boolean;
   assignments: [];
   isMaterialOrder?: boolean;
   storeName?: string;
   customerName?: string;
+  contractorName?: string;
   deliveryAddress?: string;
   statusHistory?: Array<{ status: string; actorRole?: string; createdAt?: string; note?: string }>;
 }
@@ -453,6 +598,99 @@ export interface Review {
   comment: string;
   images: string[];
   createdAt: string;
+}
+
+export interface AdminReviewSummary {
+  total: number;
+  average: number;
+  contractor: {
+    total: number;
+    average: number;
+    distribution: {
+      counts: Record<number, number>;
+      percentages: Record<number, number>;
+    };
+  };
+  store: {
+    total: number;
+    average: number;
+    distribution: {
+      counts: Record<number, number>;
+      percentages: Record<number, number>;
+    };
+  };
+  distribution: {
+    counts: Record<number, number>;
+    percentages: Record<number, number>;
+  };
+}
+
+export interface AdminPartnerRating {
+  partnerId: string;
+  legacyPartnerId?: string;
+  partnerName: string;
+  partnerType: 'CONTRACTOR' | 'MATERIAL_STORE';
+  email: string;
+  phone: string;
+  avatar: string;
+  averageRating: number;
+  totalReviews: number;
+  distribution: Record<number, number>;
+  latestReviewAt: string | null;
+}
+
+export interface AdminReviewItem {
+  id: string;
+  legacyId?: string;
+  targetType: 'CONTRACTOR' | 'MATERIAL_STORE';
+  rating: number;
+  comment: string;
+  contractorReply?: string;
+  repliedAt?: string | null;
+  reportedAt?: string | null;
+  reportReason?: string;
+  createdAt: string;
+  customer: {
+    id: string;
+    legacyId?: string;
+    name: string;
+    email: string;
+    phone?: string;
+    avatar?: string;
+  };
+  partner: {
+    id: string;
+    legacyId?: string;
+    name: string;
+    email: string;
+    phone?: string;
+    avatar?: string;
+    businessName?: string;
+    storeName?: string;
+  };
+  order: {
+    id: string;
+    legacyId?: string;
+    orderCode: string;
+    title: string;
+    status: string;
+    kind: 'SERVICE' | 'MATERIAL';
+  } | null;
+  media: Array<{
+    id: string;
+    url: string;
+    sortOrder: number;
+  }>;
+}
+
+export interface AdminReviewListResponse {
+  items: AdminReviewItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface ReviewListPayload {

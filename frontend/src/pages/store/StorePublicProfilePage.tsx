@@ -40,7 +40,7 @@ import type { ApiResponse } from '@/types/user';
 import type { CatalogMaterial } from '@/types/partner';
 import type { PublicStoreProfile, PublicStoreReview } from '@/types/marketplace';
 
-type EditKey = 'info' | 'contact' | 'address' | 'hours' | 'areas';
+type EditKey = 'info' | 'contact' | 'address' | 'hours' | 'areas' | 'delivery';
 
 const emptyProfile = (): PublicStoreProfile => ({
   id: '',
@@ -60,6 +60,11 @@ const emptyProfile = (): PublicStoreProfile => ({
   openingHours: '',
   serviceAreas: [],
   serviceRadiusKm: 5,
+  deliveryEnabled: false,
+  baseDeliveryFee: 0,
+  freeDeliveryRadiusKm: 5,
+  deliveryFeePerKm: 0,
+  minimumOrderAmount: 0,
   showroomNote: '',
   deliveryNote: '',
   verified: false,
@@ -233,6 +238,22 @@ export function StorePublicProfilePage() {
       setEditing('hours');
       return;
     }
+    if (profile.deliveryEnabled) {
+      const sRadius = Number(profile.serviceRadiusKm ?? 5);
+      const fRadius = Number(profile.freeDeliveryRadiusKm ?? 5);
+      const bFee = Number(profile.baseDeliveryFee ?? 0);
+      const dFee = Number(profile.deliveryFeePerKm ?? 0);
+      if (sRadius < 0 || fRadius < 0 || bFee < 0 || dFee < 0) {
+        setError(t('storePublic.deliveryFeeValuesNonNegative'));
+        setEditing('delivery');
+        return;
+      }
+      if (fRadius > sRadius) {
+        setError(t('storePublic.radiusThresholdInvalid'));
+        setEditing('delivery');
+        return;
+      }
+    }
     setBusy(true);
     try {
       const before = await materialStoreApi.workspace();
@@ -249,8 +270,13 @@ export function StorePublicProfilePage() {
         gallery: profile.gallery,
         weeklyHours: normalizeWeeklyHours(profile.weeklyHours),
         showroomNote: profile.showroomNote,
-        deliveryNote: profile.deliveryNote,
-        serviceRadiusKm: profile.serviceRadiusKm || 5,
+        deliveryNote: profile.deliveryNote || '',
+        deliveryEnabled: Boolean(profile.deliveryEnabled),
+        serviceRadiusKm: Number(profile.serviceRadiusKm ?? 5),
+        freeDeliveryRadiusKm: Number(profile.freeDeliveryRadiusKm ?? 5),
+        baseDeliveryFee: Number(profile.baseDeliveryFee ?? 0),
+        deliveryFeePerKm: Number(profile.deliveryFeePerKm ?? 0),
+        minimumOrderAmount: Number(profile.minimumOrderAmount ?? 0),
         serviceAreas: areas.split(',').map((item) => item.trim()).filter(Boolean),
       });
       const next = {
@@ -600,6 +626,90 @@ export function StorePublicProfilePage() {
             onSave={(origin) => void saveLocation(origin)}
           />
         </Card>
+
+        <Block
+          id="delivery-policy"
+          title={t('storePublic.deliveryDistanceTitle')}
+          hint={t('storePublic.deliveryDistanceHint')}
+          action={<TextButton onClick={() => setEditing(editing === 'delivery' ? null : 'delivery')}>{editing === 'delivery' ? t('publicProfile.doneSection') : t('storePublic.edit')}</TextButton>}
+        >
+          {editing === 'delivery' ? (
+            <div className="space-y-4">
+              <label className="flex items-start gap-3 rounded-xl border border-navy-800/10 p-3 bg-mist-50/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(profile.deliveryEnabled)}
+                  onChange={(e) => setField('deliveryEnabled', e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-mist-300 text-navy-800 focus:ring-copper-500"
+                />
+                <div>
+                  <span className="text-sm font-semibold text-navy-800">{t('storePublic.enableDelivery')}</span>
+                  <p className="text-xs text-ink-500">{t('storePublic.enableDeliveryHint')}</p>
+                </div>
+              </label>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Input
+                  label={t('storePublic.serviceRadiusLabel')}
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={profile.serviceRadiusKm ?? 5}
+                  onChange={(e) => setField('serviceRadiusKm', Math.max(0, Number(e.target.value)))}
+                  required
+                />
+                <Input
+                  label={t('storePublic.baseDeliveryFeeLabel')}
+                  type="number"
+                  min={0}
+                  step="1000"
+                  value={profile.baseDeliveryFee ?? 0}
+                  onChange={(e) => setField('baseDeliveryFee', Math.max(0, Number(e.target.value)))}
+                  required
+                />
+                <Input
+                  label={t('storePublic.feePerKmLabel')}
+                  type="number"
+                  min={0}
+                  step="1000"
+                  value={profile.deliveryFeePerKm ?? 0}
+                  onChange={(e) => setField('deliveryFeePerKm', Math.max(0, Number(e.target.value)))}
+                  required
+                />
+              </div>
+
+              <TextArea
+                label={t('storePublic.deliveryNoteLabel')}
+                placeholder={t('storePublic.deliveryNotePlaceholder')}
+                value={profile.deliveryNote || ''}
+                onChange={(e) => setField('deliveryNote', e.target.value)}
+              />
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-sm font-medium text-ink-600">{t('storePublic.deliveryStatus')}</span>
+                {profile.deliveryEnabled ? (
+                  <Badge tone="success">{t('storePublic.deliverySupportedBadge')}</Badge>
+                ) : (
+                  <Badge tone="mist">{t('storePublic.pickupOnlyBadge')}</Badge>
+                )}
+              </div>
+              {profile.deliveryEnabled ? (
+                <dl className="grid gap-4 sm:grid-cols-3">
+                  <Fact label={t('storePublic.estimatedRadiusFact')} value={`${profile.serviceRadiusKm ?? 5} km`} />
+                  <Fact label={t('storePublic.first5KmFact')} value={vnd(profile.baseDeliveryFee ?? 0)} />
+                  <Fact label={t('storePublic.exceeding5KmFact')} value={`+${vnd(profile.deliveryFeePerKm ?? 0)}/km`} />
+                </dl>
+              ) : (
+                <p className="text-sm text-ink-500">{t('storePublic.noDeliveryConfigured')}</p>
+              )}
+              {profile.deliveryNote ? (
+                <p className="mt-3 text-sm text-ink-600"><span className="font-semibold text-navy-800">{t('orders.note')}:</span> {profile.deliveryNote}</p>
+              ) : null}
+            </div>
+          )}
+        </Block>
 
         <Block
           id="categories"

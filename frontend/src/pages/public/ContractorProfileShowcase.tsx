@@ -340,7 +340,7 @@ export function ContractorProfileShowcase({
         </section>
       ) : null}
 
-      {profile.contractorId ? <PublicReviewList targetUserId={String(profile.contractorId)} targetType="CONTRACTOR" /> : null}
+      <PublicReviewList targetUserId={String(profile.contractorId || profile.id || '')} targetType="CONTRACTOR" />
 
       {!owner || preview ? (
         <section className="rounded-[22px] bg-navy-800 px-5 py-8 text-paper-50 sm:px-8">

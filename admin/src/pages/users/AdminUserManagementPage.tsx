@@ -8,10 +8,9 @@ import {
   Unlock,
   AlertTriangle,
   X,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { adminApi } from '@/services/admin.api';
+import { AdminPagination } from '@/components/AdminPagination';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { DataTable } from '@/components/DataTable';
@@ -20,9 +19,10 @@ import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import { Spinner } from '@/components/Spinner';
 import { StatCard } from '@/components/StatCard';
-import { formatDate } from '@/lib/utils';
+import { accountStatusLabel, formatDate, verificationStatusLabel } from '@/lib/utils';
 import { useReturnState } from '@/lib/navigation';
 import { useAuthStore } from '@/auth/auth.store';
+import { queryCache } from '@/lib/cache';
 import type { AdminUserAccount, AdminUsersPayload } from '@/types/admin';
 
 export function AdminUserManagementPage() {
@@ -41,9 +41,11 @@ export function AdminUserManagementPage() {
   const [role, setRole] = useState(urlRole);
   const [status, setStatus] = useState(urlStatus);
   const [page, setPage] = useState(urlPage);
+  const [limit, setLimit] = useState(20);
 
-  const [payload, setPayload] = useState<AdminUsersPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const userCacheKey = `admin-users-${page}-${limit}-${role}-${status}-${debouncedKeyword}`;
+  const [payload, setPayload] = useState<AdminUsersPayload | null>(() => queryCache.get<AdminUsersPayload>(userCacheKey) || null);
+  const [loading, setLoading] = useState(() => !queryCache.get(userCacheKey));
   const [error, setError] = useState<string | null>(null);
 
   // Modal State
@@ -78,17 +80,20 @@ export function AdminUserManagementPage() {
 
   // Fetch users
   const loadUsers = async () => {
-    setLoading(true);
+    const cached = queryCache.get<AdminUsersPayload>(userCacheKey);
+    if (cached) setPayload(cached);
+    else setLoading(true);
     setError(null);
     try {
       const data = await adminApi.listUsers({
         page,
-        limit: 15,
+        limit,
         role: role !== 'ALL' ? role : undefined,
         status: status !== 'ALL' ? status : undefined,
         keyword: debouncedKeyword || undefined,
       });
       setPayload(data);
+      queryCache.set(userCacheKey, data, 30_000);
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'Failed to load users');
     } finally {
@@ -156,10 +161,10 @@ export function AdminUserManagementPage() {
   };
 
   const roleText = (r: string) => {
-    if (r === 'CUSTOMER') return t('usersPage.roleCustomer') || 'Khách hàng';
-    if (r === 'CONTRACTOR') return t('usersPage.roleContractor') || 'Chủ đội thợ';
-    if (r === 'MATERIAL_STORE_OWNER') return t('usersPage.roleStore') || 'Cửa hàng vật liệu';
-    if (r === 'ADMIN') return t('usersPage.roleAdmin') || 'Quản trị viên';
+    if (r === 'CUSTOMER') return t('usersPage.roleCustomer');
+    if (r === 'CONTRACTOR') return t('usersPage.roleContractor');
+    if (r === 'MATERIAL_STORE_OWNER') return t('usersPage.roleStore');
+    if (r === 'ADMIN') return t('usersPage.roleAdmin');
     return r;
   };
 
@@ -170,10 +175,10 @@ export function AdminUserManagementPage() {
   };
 
   const statusText = (st: string) => {
-    if (st === 'ACTIVE') return t('usersPage.statusActive') || 'Đang hoạt động';
-    if (st === 'BLOCKED') return t('usersPage.statusBlocked') || 'Đã khóa';
-    if (st === 'BANNED') return 'Bị cấm';
-    if (st === 'PENDING_EMAIL') return 'Chờ email';
+    if (st === 'ACTIVE') return t('usersPage.statusActive');
+    if (st === 'BLOCKED') return t('usersPage.statusBlocked');
+    if (st === 'BANNED') return t('usersPage.statusBanned');
+    if (st === 'PENDING_EMAIL') return t('usersPage.statusPendingEmail');
     return st;
   };
 
@@ -197,10 +202,10 @@ export function AdminUserManagementPage() {
 
       {/* KPI Stats */}
       <div className="mb-6 grid gap-4 grid-cols-2 sm:grid-cols-4">
-        <StatCard label={t('usersPage.statTotal') || 'Tổng người dùng'} value={payload?.stats?.total ?? '—'} />
-        <StatCard label={t('usersPage.statActive') || 'Đang hoạt động'} value={payload?.stats?.active ?? '—'} />
-        <StatCard label={t('usersPage.statBlocked') || 'Đã bị khóa'} value={payload?.stats?.blocked ?? '—'} />
-        <StatCard label={t('usersPage.statusPending') || 'Chờ xác thực'} value={payload?.stats?.pending ?? '—'} />
+        <StatCard label={t('usersPage.statTotal')} value={payload?.stats?.total ?? '—'} />
+        <StatCard label={t('usersPage.statActive')} value={payload?.stats?.active ?? '—'} />
+        <StatCard label={t('usersPage.statBlocked')} value={payload?.stats?.blocked ?? '—'} />
+        <StatCard label={t('usersPage.statusPending')} value={payload?.stats?.pending ?? '—'} />
       </div>
 
       {/* Filter and Search Bar */}
@@ -212,7 +217,7 @@ export function AdminUserManagementPage() {
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder={t('usersPage.searchPlaceholder') || 'Tìm theo tên, email hoặc SĐT...'}
+            placeholder={t('usersPage.searchPlaceholder')}
             className="w-full rounded-xl border border-[#D5DDE5] bg-white py-2 pl-9 pr-8 text-sm text-[#16283C] placeholder:text-gray-400 focus:border-[#2B6280] focus:outline-none focus:ring-1 focus:ring-[#2B6280]"
           />
           {keyword && (
@@ -237,11 +242,11 @@ export function AdminUserManagementPage() {
             }}
             className="rounded-xl border border-[#D5DDE5] bg-white px-3 py-2 text-sm text-[#16283C] shadow-sm focus:border-[#2B6280] focus:outline-none"
           >
-            <option value="ALL">{t('usersPage.roleAll') || 'Tất cả vai trò'}</option>
-            <option value="CUSTOMER">{t('usersPage.roleCustomer') || 'Khách hàng'}</option>
-            <option value="CONTRACTOR">{t('usersPage.roleContractor') || 'Chủ đội thợ'}</option>
-            <option value="MATERIAL_STORE_OWNER">{t('usersPage.roleStore') || 'Cửa hàng vật liệu'}</option>
-            <option value="ADMIN">{t('usersPage.roleAdmin') || 'Quản trị viên'}</option>
+            <option value="ALL">{t('usersPage.roleAll')}</option>
+            <option value="CUSTOMER">{t('usersPage.roleCustomer')}</option>
+            <option value="CONTRACTOR">{t('usersPage.roleContractor')}</option>
+            <option value="MATERIAL_STORE_OWNER">{t('usersPage.roleStore')}</option>
+            <option value="ADMIN">{t('usersPage.roleAdmin')}</option>
           </select>
 
           {/* Status select */}
@@ -253,10 +258,10 @@ export function AdminUserManagementPage() {
             }}
             className="rounded-xl border border-[#D5DDE5] bg-white px-3 py-2 text-sm text-[#16283C] shadow-sm focus:border-[#2B6280] focus:outline-none"
           >
-            <option value="ALL">{t('usersPage.statusAll') || 'Tất cả trạng thái'}</option>
-            <option value="ACTIVE">{t('usersPage.statusActive') || 'Đang hoạt động'}</option>
-            <option value="BLOCKED">{t('usersPage.statusBlocked') || 'Đã khóa'}</option>
-            <option value="PENDING_EMAIL">{t('usersPage.statusPending') || 'Chờ xác thực'}</option>
+            <option value="ALL">{t('usersPage.statusAll')}</option>
+            <option value="ACTIVE">{t('usersPage.statusActive')}</option>
+            <option value="BLOCKED">{t('usersPage.statusBlocked')}</option>
+            <option value="PENDING_EMAIL">{t('usersPage.statusPending')}</option>
           </select>
 
           {/* Reset Filters */}
@@ -272,7 +277,7 @@ export function AdminUserManagementPage() {
               }}
               className="text-xs font-semibold text-[#2B6280] hover:underline px-2"
             >
-              {t('usersPage.btnCancel') || 'Đặt lại'}
+              {t('usersPage.btnReset')}
             </button>
           )}
         </div>
@@ -289,14 +294,14 @@ export function AdminUserManagementPage() {
         <>
           <DataTable
             columns={[
-              t('usersPage.colUser') || 'Người dùng',
-              t('usersPage.colRole') || 'Vai trò',
-              t('usersPage.colAccountStatus') || 'Trạng thái TK',
-              t('usersPage.colPartnerStatus') || 'Trạng thái đối tác',
-              t('usersPage.colJoined') || 'Ngày tham gia',
-              t('usersPage.colActions') || 'Thao tác',
+              t('usersPage.colUser'),
+              t('usersPage.colRole'),
+              t('usersPage.colAccountStatus'),
+              t('usersPage.colPartnerStatus'),
+              t('usersPage.colJoined'),
+              t('usersPage.colActions'),
             ]}
-            empty={<EmptyState icon={<Users className="h-5 w-5" />} title={t('usersPage.empty') || 'Không tìm thấy người dùng phù hợp'} />}
+            empty={<EmptyState icon={<Users className="h-5 w-5" />} title={t('usersPage.empty')} />}
             rows={(payload?.items || []).map((u) => {
               const isSelf = currentAdmin?.id === u.id || (u.numericId && currentAdmin?.id === u.numericId);
               const isAdmin = u.role === 'ADMIN';
@@ -305,9 +310,11 @@ export function AdminUserManagementPage() {
               // Partner details representation
               let partnerSummary = '—';
               if (u.partnerStatus) {
-                partnerSummary = `${u.partnerStatus.businessName || 'Thợ'} (${u.partnerStatus.verificationStatus || 'DRAFT'}${u.partnerStatus.isLive ? ' · LIVE' : ''})`;
+                const verifText = verificationStatusLabel(u.partnerStatus.verificationStatus || 'DRAFT');
+                const liveText = u.partnerStatus.isLive ? ` · ${accountStatusLabel('LIVE')}` : '';
+                partnerSummary = `${u.partnerStatus.businessName || t('usersPage.partnerSummaryContractor')} (${verifText}${liveText})`;
               } else if (u.storeStatus) {
-                partnerSummary = `${u.storeStatus.storeName || 'Cửa hàng'} (${u.storeStatus.isActive ? 'LIVE' : 'PAUSED'})`;
+                partnerSummary = `${u.storeStatus.storeName || t('usersPage.partnerSummaryStore')} (${u.storeStatus.isActive ? accountStatusLabel('LIVE') : accountStatusLabel('PAUSED')})`;
               }
 
               return [
@@ -348,7 +355,7 @@ export function AdminUserManagementPage() {
                     state={back}
                     className="rounded-lg px-2 py-1 text-xs font-semibold text-[#2B6280] hover:bg-[#EBF3F7] hover:underline"
                   >
-                    {t('usersPage.btnView') || 'Chi tiết'}
+                    {t('usersPage.btnView')}
                   </Link>
 
                   {/* Lock / Unlock actions */}
@@ -361,7 +368,7 @@ export function AdminUserManagementPage() {
                           className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 shadow-xs hover:bg-emerald-100 transition"
                         >
                           <Unlock className="h-3 w-3" />
-                          <span>{t('usersPage.btnUnlock') || 'Mở khóa'}</span>
+                          <span>{t('usersPage.btnUnlock')}</span>
                         </button>
                       ) : (
                         <button
@@ -370,7 +377,7 @@ export function AdminUserManagementPage() {
                           className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 shadow-xs hover:bg-rose-100 transition"
                         >
                           <Lock className="h-3 w-3" />
-                          <span>{t('usersPage.btnLock') || 'Khóa'}</span>
+                          <span>{t('usersPage.btnLock')}</span>
                         </button>
                       )}
                     </>
@@ -381,37 +388,19 @@ export function AdminUserManagementPage() {
           />
 
           {/* Pagination */}
-          {payload && payload.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between border-t border-gray-200 pt-4 px-2">
-              <span className="text-xs text-gray-500">
-                {t('usersPage.pageInfo', {
-                  page: payload.page,
-                  totalPages: payload.totalPages,
-                  total: payload.total,
-                }) || `Trang ${payload.page} / ${payload.totalPages} (Tổng ${payload.total})`}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  disabled={payload.page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-2.5 py-1 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>{t('usersPage.prev') || 'Trước'}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={payload.page >= payload.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="px-2.5 py-1 text-xs"
-                >
-                  <span>{t('usersPage.next') || 'Sau'}</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          )}
+          {payload && (payload.totalPages > 1 || (payload.total || 0) > 20) ? (
+            <AdminPagination
+              page={page}
+              totalPages={payload.totalPages}
+              total={payload.total}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit);
+                setPage(1);
+              }}
+            />
+          ) : null}
         </>
       )}
 
@@ -452,7 +441,7 @@ export function AdminUserManagementPage() {
               {/* Target User Info Summary */}
               <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Tên người dùng:</span>
+                  <span className="text-gray-500">{t('usersPage.modalUserName')}</span>
                   <span className="font-semibold text-gray-800">{selectedUser.name}</span>
                 </div>
                 <div className="flex justify-between">
@@ -460,11 +449,11 @@ export function AdminUserManagementPage() {
                   <span className="font-mono text-gray-800">{selectedUser.email}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Vai trò:</span>
+                  <span className="text-gray-500">{t('usersPage.modalRole')}</span>
                   <span className="font-semibold text-gray-800">{roleText(selectedUser.role)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Trạng thái hiện tại:</span>
+                  <span className="text-gray-500">{t('usersPage.modalCurrentStatus')}</span>
                   <Badge tone={statusTone(selectedUser.status)}>{statusText(selectedUser.status)}</Badge>
                 </div>
               </div>
@@ -472,13 +461,13 @@ export function AdminUserManagementPage() {
               {/* Reason Input */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  {t('usersPage.reasonLabel') || 'Lý do (tùy chọn)'}
+                  {t('usersPage.reasonLabel')}
                 </label>
                 <textarea
                   rows={3}
                   value={actionReason}
                   onChange={(e) => setActionReason(e.target.value)}
-                  placeholder={t('usersPage.reasonPlaceholder') || 'Nhập lý do thực hiện thao tác...'}
+                  placeholder={t('usersPage.reasonPlaceholder')}
                   className="w-full rounded-xl border border-gray-300 p-2.5 text-xs text-gray-800 focus:border-[#2B6280] focus:ring-1 focus:ring-[#2B6280] focus:outline-none"
                   maxLength={500}
                 />
@@ -496,7 +485,7 @@ export function AdminUserManagementPage() {
             {/* Modal Actions */}
             <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
               <Button variant="ghost" onClick={closeModal} disabled={submitting}>
-                {t('usersPage.btnCancel') || 'Hủy'}
+                {t('usersPage.btnCancel')}
               </Button>
               <Button
                 variant={activeModal === 'lock' ? 'danger' : 'primary'}
@@ -504,8 +493,8 @@ export function AdminUserManagementPage() {
                 onClick={handleConfirmAction}
               >
                 {activeModal === 'lock'
-                  ? t('usersPage.btnConfirmLock') || 'Xác nhận khóa'
-                  : t('usersPage.btnConfirmUnlock') || 'Xác nhận mở khóa'}
+                  ? t('usersPage.btnConfirmLock')
+                  : t('usersPage.btnConfirmUnlock')}
               </Button>
             </div>
           </div>

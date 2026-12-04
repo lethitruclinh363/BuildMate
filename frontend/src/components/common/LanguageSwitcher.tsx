@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -12,7 +11,7 @@ const options: { id: Locale; flag: string; labelKey: 'language.vi' | 'language.e
 
 export function LanguageSwitcher({
   variant = 'light',
-  placement = 'default',
+  placement: _placement = 'default',
   className,
 }: {
   variant?: 'light' | 'dark';
@@ -22,14 +21,13 @@ export function LanguageSwitcher({
   const { locale, setLocale, t } = useI18n();
   const { currentUser } = useAuth();
   const dark = variant === 'dark';
-  const pillId = `lang-pill-${variant}-${placement}`;
 
   return (
     <div
       role="group"
       aria-label={t('language.switch')}
       className={cn(
-        'relative inline-flex items-center rounded-full p-1 shadow-card backdrop-blur-md',
+        'relative inline-flex w-[140px] shrink-0 items-center justify-between rounded-full p-1 shadow-card backdrop-blur-md select-none',
         dark
           ? 'border border-white/20 bg-white/10'
           : 'border border-navy-800/10 bg-white/75',
@@ -49,26 +47,16 @@ export function LanguageSwitcher({
               void api.patch('/user/profile', { preferredLanguage: opt.id }).catch(() => undefined);
             }}
             className={cn(
-              'relative z-10 flex min-w-[4.25rem] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold tracking-wider transition',
+              'relative z-10 flex w-[64px] shrink-0 items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-bold tracking-wider transition-colors duration-150',
               active
                 ? dark
-                  ? 'text-navy-900'
-                  : 'text-white'
+                  ? 'bg-copper-400 text-navy-900 shadow-card'
+                  : 'bg-navy-800 text-white shadow-card'
                 : dark
                   ? 'text-white/70 hover:text-white'
                   : 'text-ink-500 hover:text-navy-800'
             )}
           >
-            {active ? (
-              <motion.span
-                layoutId={pillId}
-                className={cn(
-                  'absolute inset-0 rounded-full shadow-card',
-                  dark ? 'bg-copper-400' : 'bg-navy-800'
-                )}
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              />
-            ) : null}
             <span className="relative">{opt.flag}</span>
             <span className="relative">{t(opt.labelKey)}</span>
           </button>

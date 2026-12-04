@@ -1,6 +1,7 @@
 import { SiteLocationCard } from '@/features/map/components/SiteLocationCard';
 import { placeFromRecord, type PlacePin } from '@/features/map/lib/location';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
+import { PreferredRepairTimeBadge } from '@/features/repair/components/PreferredRepairTime';
 import { mediaUrl } from '@/lib/partner-api';
 import { labeled, useI18n } from '@/locales';
 import type { RepairRequest } from '@/types/sprint4';
@@ -79,6 +80,9 @@ export function RepairRequestBrief({
           <dd className="mt-1.5 font-medium text-navy-800">
             {formatWhen(item.createdAt) || labeled(t, 'status', item.status)}
           </dd>
+          <div className="mt-2">
+            <PreferredRepairTimeBadge item={item} />
+          </div>
         </div>
       </dl>
       {images.length || videos.length ? (

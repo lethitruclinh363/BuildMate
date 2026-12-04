@@ -1,6 +1,6 @@
 const fs = require('fs');
 const { asyncHandler } = require('../utils/asyncHandler');
-const { success, created } = require('../utils/response');
+const { success, created, paginated } = require('../utils/response');
 const { publicFileUrl } = require('../middleware/uploadMiddleware');
 const { requireRepairSiteImages } = require('../utils/upload');
 const repairService = require('../services/repairService');
@@ -38,13 +38,13 @@ const create = asyncHandler(async (req, res) => {
 });
 
 const mine = asyncHandler(async (req, res) => {
-  const data = await repairService.listMine(req.user.id);
-  return success(res, data, 'Your repair requests');
+  const { items, pagination } = await repairService.listMine(req.user.id, req.query);
+  return paginated(res, items, pagination, 'Your repair requests');
 });
 
 const received = asyncHandler(async (req, res) => {
-  const data = await repairService.listReceived(req.user.id);
-  return success(res, data, 'Incoming repair requests');
+  const { items, pagination } = await repairService.listReceived(req.user.id, req.query);
+  return paginated(res, items, pagination, 'Incoming repair requests');
 });
 
 const getOne = asyncHandler(async (req, res) => {

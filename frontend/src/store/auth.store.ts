@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { api } from '@/lib/api';
 import { clearPartnerNav } from '@/features/ekyc/ekycNav';
+import { queryCache } from '@/lib/cache';
 import type { AuthPayload, User } from '@/types/user';
 import type { ApiResponse } from '@/types/user';
 
@@ -51,6 +52,7 @@ export const useAuthStore = create<AuthState>()(
         } catch {
           /* client still clears session */
         }
+        queryCache.clear();
         set({ user: null, token: null, loading: false });
         if (userId) clearPartnerNav(userId);
       },

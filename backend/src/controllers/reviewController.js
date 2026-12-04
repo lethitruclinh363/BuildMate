@@ -1,6 +1,11 @@
 const { asyncHandler } = require('../utils/asyncHandler');
-const { success } = require('../utils/response');
+const { success, paginated } = require('../utils/response');
 const reviewService = require('../services/reviewService');
+
+const listMine = asyncHandler(async (req, res) => {
+  const result = await reviewService.listCustomerReviews(req.user.id, req.query);
+  return paginated(res, result.items, result.pagination, 'Customer reviews retrieved', 200, { counts: result.counts });
+});
 
 const create = asyncHandler(async (req, res) => {
   const data = await reviewService.createReview(req.user.id, req.body);
@@ -17,6 +22,7 @@ function publicReview(row) {
     id: row.id,
     rating: row.rating,
     comment: row.comment || '',
+    images: Array.isArray(row.images) ? row.images : [],
     createdAt: row.createdAt,
     customerName: row.customerName || '',
     customerAvatar: row.customerAvatar || '',
@@ -55,4 +61,4 @@ const report = asyncHandler(async (req, res) => {
   return success(res, data, 'Review reported');
 });
 
-module.exports = { create, listStore, listForUser, reply, report };
+module.exports = { create, listStore, listForUser, reply, report, listMine };

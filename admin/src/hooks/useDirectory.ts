@@ -1,7 +1,7 @@
 import { adminApi } from '@/services/admin.api';
 import { settleAll } from '@/lib/utils';
 import { cached } from '@/lib/cache';
-import type { AuditLog, Complaint, DirectoryUser, OrderDetail, PartnerApplication, Payment, Review } from '@/types/admin';
+import type { AdminReviewItem, AuditLog, Complaint, DirectoryUser, OrderDetail, PartnerApplication, Payment, Review } from '@/types/admin';
 
 function asId(value: unknown): string {
   if (!value) return '';
@@ -31,14 +31,34 @@ async function fetchAdminDirectory() {
     ? []
     : await settleAll(fallbackIds.slice(0, 30).map((id) => adminApi.getOrder(id)));
   const orders = listed.length ? listed : extra;
-  const paymentBundles = await settleAll(orders.slice(0, 40).map((order) => adminApi.getOrderPayments(order.id)));
-  const payments = paymentBundles.flatMap((bundle) => bundle.items);
+  const payments: Payment[] = orders.map((order) => ({
+    id: `pay-${order.id}`,
+    orderId: order.id,
+    customerId: String(order.customerId || ''),
+    contractorId: String(order.contractorId || ''),
+    amount: order.amount || 0,
+    type: 'ESCROW_DEPOSIT',
+    status: order.paymentStatus || 'PENDING',
+    provider: 'VNPAY',
+    transactionCode: null,
+    metadata: { orderCode: order.orderCode },
+    paidAt: order.updatedAt || order.createdAt || null,
+    createdAt: order.createdAt || new Date().toISOString(),
+    updatedAt: order.updatedAt || new Date().toISOString(),
+  }));
 
-  const contractorIds = [...new Set(verifications.map((row) => asId(row.user?.id || row.userId)).filter(Boolean))];
-  const reviewLists = await settleAll(contractorIds.slice(0, 5).map((id) => adminApi.getReviewsForUser(id)));
-  const reviews = reviewLists
-    .flatMap((row) => row.items)
-    .filter((row) => row.targetType === 'CONTRACTOR' || row.targetType === 'MATERIAL_STORE');
+  const reviewResult = await adminApi.listReviews({ limit: 50 }).catch(() => ({ items: [] as AdminReviewItem[] }));
+  const reviews: Review[] = (reviewResult.items || []).map((row) => ({
+    id: row.id,
+    orderId: row.order?.id || '',
+    customerId: row.customer?.id || '',
+    targetUserId: row.partner?.id || '',
+    targetType: row.targetType,
+    rating: row.rating,
+    comment: row.comment,
+    images: (row.media || []).map((m) => m.url),
+    createdAt: row.createdAt,
+  }));
 
   return {
     verifications,

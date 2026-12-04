@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,6 +24,7 @@ import {
 import { useAuthStore } from '@/auth/auth.store';
 import { cn, roleLabel } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui.store';
+import { prefetchAdminRoute, prefetchAdminCommonRoutes } from '@/lib/routePrefetch';
 
 const items = [
   { to: '/dashboard', key: 'dashboard', icon: LayoutDashboard },
@@ -57,6 +59,10 @@ export function Sidebar() {
   const toggleCollapsed = useUiStore((s) => s.toggleCollapsed);
   const setMobileOpen = useUiStore((s) => s.setMobileOpen);
 
+  useEffect(() => {
+    prefetchAdminCommonRoutes();
+  }, []);
+
   function renderNavItem(item: (typeof items)[number] | (typeof systemItems)[number] | (typeof partnerItems)[number]) {
     const Icon = item.icon;
     return (
@@ -64,6 +70,7 @@ export function Sidebar() {
         key={item.to}
         to={item.to}
         title={t(`nav.${item.key}`)}
+        onMouseEnter={() => prefetchAdminRoute(item.to)}
         onClick={() => setMobileOpen(false)}
         className={({ isActive }) =>
           cn(

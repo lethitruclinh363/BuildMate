@@ -28,6 +28,32 @@ export function formatQtyWithUnit(quantity?: string | number | null, unit?: stri
   return cleanUnit ? `${qty} ${cleanUnit}` : qty;
 }
 
+export function formatUnitSuffix(
+  unit?: string | null,
+  type: 'price' | 'qty' = 'qty',
+  isEnglish: boolean = false
+) {
+  const cleanUnit = normalizeMrlUnit(unit);
+  const currency = isEnglish ? 'VND' : 'đ';
+  if (type === 'price') {
+    return cleanUnit ? `${currency}/${cleanUnit}` : currency;
+  }
+  return cleanUnit || '';
+}
+
+export function formatUnitPriceWithUnit(
+  unitPrice: number | string | null | undefined,
+  unit?: string | null,
+  isEnglish: boolean = false
+) {
+  const priceNum = Number(unitPrice || 0);
+  const formatted = new Intl.NumberFormat(isEnglish ? 'en-US' : 'vi-VN').format(priceNum);
+  const cleanUnit = normalizeMrlUnit(unit);
+  const currency = isEnglish ? 'VND' : 'đ';
+  if (!cleanUnit) return isEnglish ? `${formatted} VND` : `${formatted}đ`;
+  return isEnglish ? `${formatted} ${currency}/${cleanUnit}` : `${formatted} ${currency}/${cleanUnit}`;
+}
+
 export function formatMrlSpec(value?: string | null) {
   return String(value ?? '').trim();
 }

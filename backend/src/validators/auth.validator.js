@@ -60,10 +60,12 @@ const verifyEmailSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{6}$/, 'Code must be 6 digits'),
+  language: z.enum(['vi', 'en']).optional(),
 });
 
 const resendCodeSchema = z.object({
   email: z.string().trim().email('Enter a valid email').toLowerCase(),
+  language: z.enum(['vi', 'en']).optional(),
 });
 
 const forgotPasswordSchema = z.object({

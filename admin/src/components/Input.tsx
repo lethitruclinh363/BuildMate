@@ -58,11 +58,13 @@ export function TextArea({
   value,
   onChange,
   rows = 4,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
+  placeholder?: string;
 }) {
   return (
     <label className="block space-y-1.5">
@@ -70,6 +72,7 @@ export function TextArea({
       <textarea
         rows={rows}
         value={value}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-[#E1E7ED] bg-white px-3.5 py-2.5 text-sm text-[#16283C] outline-none placeholder:text-[#94A3B8] transition focus:border-[#2B6280] focus:ring-1 focus:ring-[#2B6280]"
       />

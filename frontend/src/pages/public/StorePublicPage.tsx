@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { catalogCategoryLabel, catalogServiceLabel } from '@/data/contractor-services';
 import { StoreProfileShowcase } from '@/pages/public/StoreProfileShowcase';
+import { PublicReviewList } from '@/features/reviews/components/PublicReviewList';
 import type { MaterialCategoryPick } from '@/data/material-categories';
 import type { PublicStoreProfile, PublicStoreReview } from '@/types/marketplace';
 import { locationApi } from '@/features/map/services/location.api';
@@ -87,14 +88,35 @@ export function StorePublicPage() {
     );
   }
   const { store, services, materials } = payload;
-  if (store.storeType === 'MATERIALS' && payload.publicProfile) {
+  const storePublicProfile: PublicStoreProfile = payload.publicProfile || {
+    id: String(store.id),
+    contractorId: String(store.contractorId || store.id),
+    displayName: store.name,
+    slogan: store.slogan || '',
+    description: store.description || '',
+    phone: store.phone || '',
+    address: store.address || '',
+    city: store.city || '',
+    avatar: '',
+    logo: '',
+    coverImage: store.coverImage || '',
+    gallery: store.gallery || [],
+    openingHours: store.openingHours || '',
+    weeklyHours: store.weeklyHours || null,
+    serviceAreas: [],
+    verified: Boolean(store.verified),
+    rating: store.rating || 0,
+    reviewCount: store.reviewCount || 0,
+  };
+
+  if (store.storeType === 'MATERIALS' || payload.publicProfile) {
     return (
       <PageTransition>
         <div className={embedded ? 'pt-1' : 'mx-auto max-w-6xl px-4 pt-6 md:px-8'}>
           <BackButton fallback={mapHome} />
         </div>
         <StoreProfileShowcase
-          profile={{ ...payload.publicProfile, verified: true, displayName: payload.publicProfile.displayName || store.name }}
+          profile={{ ...storePublicProfile, verified: true, displayName: storePublicProfile.displayName || store.name }}
           categories={payload.categories || []}
           materials={materials}
           reviews={payload.reviews}
@@ -102,10 +124,8 @@ export function StorePublicPage() {
       </PageTransition>
     );
   }
-  const sellsMaterials = store.storeType === 'MATERIALS';
-  const weeklyHours = normalizeWeeklyHours(
-    payload.publicProfile?.weeklyHours || payload.publicProfile?.operatingHours || store.weeklyHours
-  );
+  const sellsMaterials = (store.storeType as string) === 'MATERIALS' || (store.storeType as string) === 'BOTH';
+  const weeklyHours = normalizeWeeklyHours(store.weeklyHours);
 
   return (
     <PageTransition>
@@ -195,6 +215,10 @@ export function StorePublicPage() {
             </div>
           </>
         ) : null}
+
+        <div className="mt-10">
+          <PublicReviewList targetUserId={String(store.contractorId || store.id)} targetType="MATERIAL_STORE" />
+        </div>
       </div>
     </PageTransition>
   );

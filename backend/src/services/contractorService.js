@@ -196,8 +196,7 @@ async function updateProfile(userId, payload) {
   if (
     (user?.role === 'CONTRACTOR' || user?.role === 'MATERIAL_STORE_OWNER') &&
     profile.businessName &&
-    profile.address &&
-    profile.verificationStatus !== VERIFICATION_STATUS.APPROVED
+    profile.address
   ) {
     const lockedType = user?.role === 'MATERIAL_STORE_OWNER' ? STORE_TYPE.MATERIALS : STORE_TYPE.SERVICES;
     await storeService.syncOwnerStore(userId, lockedType, {
@@ -457,6 +456,9 @@ function hasDocType(profile, type) {
 }
 
 function verificationDocsReady(profile, role) {
+  if (role === 'MATERIAL_STORE_OWNER') {
+    return hasDocType(profile, 'BUSINESS_LICENSE');
+  }
   if (!hasDocType(profile, 'CCCD_FRONT') || !hasDocType(profile, 'CCCD_BACK')) return false;
   if (!hasDocType(profile, 'BUSINESS_LICENSE')) return false;
   if (role === 'CONTRACTOR' && !hasDocType(profile, 'CERTIFICATE')) return false;
@@ -550,7 +552,7 @@ async function submitVerification(userId, payload) {
     throw new ApiError(400, 'Complete every onboarding step before submitting');
   }
 
-  if (user?.role === 'CONTRACTOR' || user?.role === 'MATERIAL_STORE_OWNER') {
+  if (user?.role === 'CONTRACTOR') {
     const submitted = await identitySubmitted(userId);
     if (!submitted) {
       throw new ApiError(400, 'Complete identity verification before submitting');

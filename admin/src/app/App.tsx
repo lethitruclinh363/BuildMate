@@ -8,6 +8,7 @@ import { applyAdminTheme, useUiStore } from '@/stores/ui.store';
 export function App() {
   const restore = useAuthStore((s) => s.restore);
   const loading = useAuthStore((s) => s.loading);
+  const user = useAuthStore((s) => s.user);
   const theme = useUiStore((s) => s.theme);
   const [hydrated, setHydrated] = useState(() => useAuthStore.persist.hasHydrated());
 
@@ -33,7 +34,7 @@ export function App() {
     if (hydrated) void restore();
   }, [hydrated, restore]);
 
-  if (!hydrated || loading) return <Spinner />;
+  if (!hydrated || (loading && !user)) return <Spinner />;
 
   return (
     <>

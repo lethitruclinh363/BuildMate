@@ -9,12 +9,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageTransition } from '@/components/motion/PageTransition';
 import { Card } from '@/components/ui/Card';
 import { VerificationDocThumb } from '@/components/partner/VerificationDocThumb';
-
-import {
-  catalogPickLabel,
-  catalogServiceLabel,
-} from '@/data/contractor-services';
-
+import { catalogPickLabel, catalogServiceLabel } from '@/data/contractor-services';
 import { useContractorWorkspace } from '@/hooks/useContractorWorkspace';
 import { mediaUrl } from '@/lib/partner-api';
 import { useI18n } from '@/locales';
@@ -566,47 +561,15 @@ function photoSlots(
   t: (key: string) => string
 ) {
   const portfolio = profile.portfolio;
-
-  // Lấy hình ảnh đã có trong các dự án
-  const projectUrls = new Set(
-    (portfolio?.projects || []).flatMap(
-      (project) => project.images
-    )
-  );
-
-  // Tạo danh sách hình ảnh
+  const projectUrls = new Set((portfolio?.projects || []).flatMap((project) => project.images));
   const photos = [
-    {
-      key: 'avatar',
-      src: portfolio?.avatar || '',
-      label: t('verify.avatar'),
-    },
-    {
-      key: 'logo',
-      src: portfolio?.teamLogo || '',
-      label: t('verify.teamLogo'),
-    },
-    {
-      key: 'workshop',
-      src: portfolio?.workshop || '',
-      label: t('verify.workshop'),
-    },
-
-    // Hình ảnh công trình, bỏ ảnh đã có trong dự án
+    { key: 'avatar', src: portfolio?.avatar || '', label: t('verify.avatar') },
+    { key: 'logo', src: portfolio?.teamLogo || '', label: t('verify.teamLogo') },
+    { key: 'workshop', src: portfolio?.workshop || '', label: t('verify.workshop') },
     ...(portfolio?.construction || [])
       .filter((src) => !projectUrls.has(src))
-      .map((src, index) => ({
-        key: `work-${index}`,
-        src,
-        label: t('verify.construction'),
-      })),
-
-    // Hình ảnh chứng chỉ
-    ...(portfolio?.certificates || []).map((src, index) => ({
-      key: `cert-${index}`,
-      src,
-      label: t('verify.certificatePhoto'),
-    })),
+      .map((src, index) => ({ key: `work-${index}`, src, label: t('verify.construction') })),
+    ...(portfolio?.certificates || []).map((src, index) => ({ key: `cert-${index}`, src, label: t('verify.certificatePhoto') })),
   ];
 
   // Chỉ lấy hình ảnh có đường dẫn
@@ -672,11 +635,7 @@ function DocumentGroups({
                     {/* Nếu là hình ảnh thì hiển thị ảnh */}
 
                     {doc.mimeType.startsWith('image/') ? (
-                      <VerificationDocThumb
-                        doc={doc}
-                        kind="contractor"
-                        className="h-12 w-12 rounded-xl object-cover"
-                      />
+                      <VerificationDocThumb doc={doc} kind="contractor" className="h-12 w-12 rounded-xl object-cover" />
                     ) : (
 
                       // Nếu không phải hình ảnh thì hiển thị icon

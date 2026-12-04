@@ -58,11 +58,13 @@ function toCard(doc, catalog) {
         }))
       : [];
 
+  const primaryName = doc.businessName || doc.name || '';
   return {
     id: doc._id,
     contractorId: doc.contractorId,
-    storeName: doc.name,
-    businessName: doc.name || '',
+    name: primaryName,
+    storeName: primaryName,
+    businessName: primaryName,
     slogan: doc.slogan || '',
     description: doc.description || '',
     address: doc.address || '',
@@ -212,10 +214,14 @@ async function geoNearbyPostgres({ lat, lng, radiusKm, storeTypes, catalog }) {
     const gallery = (store.store_media || []).filter((media) => media.media_type === 'GALLERY');
     const shelfRows = byStore.get(String(store.id)) || [];
     const review = reviewByUser.get(String(store.owner_user_id));
+    const partnerName = (catalog === 'services' && profileRow?.business_name)
+      ? profileRow.business_name
+      : (store.name || profileRow?.business_name || 'BuildMate partner');
     const doc = {
       _id: store.legacy_mongo_id,
       contractorId: store.users?.legacy_mongo_id || '',
-      name: store.name,
+      name: partnerName,
+      businessName: partnerName,
       slogan: store.slogan || '',
       description: store.description || '',
       address: store.locations?.formatted_address || '',
@@ -300,7 +306,7 @@ function applyMarketplaceFilters(rows, { category, minRating, storeType } = {}) 
     if (minRating && Number(row.rating || 0) < Number(minRating)) {
       return false;
     }
-    if (category) {
+    if (category && String(category).toLowerCase() !== 'all' && String(category).toLowerCase() !== 'all_categories') {
       const cat = String(category).toLowerCase();
       const hit =
         String(row.category || '').toLowerCase().includes(cat) ||
@@ -334,6 +340,7 @@ function uniqueByPlaceId(rows) {
 async function nearbyStores(params) {
   const rows = await geoNearby({
     ...params,
+    radiusKm: params.radiusKm || params.radius || 10,
     catalog: 'materials',
     storeTypes: params.storeType ? [params.storeType, 'BOTH'] : ['MATERIALS', 'BOTH'],
   });
@@ -343,6 +350,7 @@ async function nearbyStores(params) {
 async function nearbyContractors(params) {
   const rows = await geoNearby({
     ...params,
+    radiusKm: params.radiusKm || params.radius || 10,
     catalog: 'services',
     storeTypes: params.storeType ? [params.storeType, 'BOTH'] : ['SERVICES', 'BOTH'],
   });

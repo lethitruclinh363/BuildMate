@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
   const effectiveMode = isTest ? 'test' : mode;
   const env = loadEnv(effectiveMode, process.cwd(), '');
   const defaultTarget = isTest ? 'http://127.0.0.1:5055' : 'http://localhost:5000';
-  const proxyTarget = env.VITE_PROXY_TARGET || env.BACKEND_URL || (env.VITE_API_URL ? new URL(env.VITE_API_URL).origin : defaultTarget);
+  const proxyTarget = env.VITE_PROXY_TARGET || env.BACKEND_URL || (env.VITE_API_URL && !env.VITE_API_URL.startsWith('/') ? new URL(env.VITE_API_URL).origin : defaultTarget);
 
   return {
     plugins: [react(), excludeE2EAuthPlugin()],
@@ -31,16 +31,75 @@ export default defineConfig(({ mode }) => {
         '@buildmate/shared': fileURLToPath(new URL('../shared', import.meta.url)),
       },
     },
+
     server: {
+      host: '0.0.0.0',
       port: 5173,
+      strictPort: true,
+
+      // Chỉ cho phép hostname thuộc miền Ngrok
+      allowedHosts: [
+        'juggle-could-lived.ngrok-free.dev'
+      ],
+
       proxy: {
-        '/api': proxyTarget,
-        '/uploads': proxyTarget,
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
+        '/uploads': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
         '/socket.io': {
           target: proxyTarget,
+          changeOrigin: true,
           ws: true,
         },
       },
     },
+
+    preview: {
+      host: '0.0.0.0',
+      port: 5173,
+      strictPort: true,
+      allowedHosts: [
+        'juggle-could-lived.ngrok-free.dev'
+      ],
+      proxy: {
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
+        '/uploads': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
+        '/socket.io': {
+          target: proxyTarget,
+          changeOrigin: true,
+          ws: true,
+        },
+      },
+    },
+
+    build: {
+      chunkSizeWarningLimit: 800,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('@vietmap/vietmap-gl-js')) return 'vendor-vietmap';
+              if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+              if (id.includes('framer-motion')) return 'vendor-motion';
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('i18next')) return 'vendor-i18n';
+              if (id.includes('react') || id.includes('zustand') || id.includes('axios')) return 'vendor-framework';
+            }
+          },
+        },
+      },
+    },
+
   };
 });

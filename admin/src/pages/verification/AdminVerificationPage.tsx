@@ -16,7 +16,7 @@ import { EkycReviewPanel } from '@/pages/verification/EkycReviewPanel';
 import { AdminLocationSection } from '@/pages/verification/AdminLocationSection';
 import { LockedContactValue, OperatingHoursPanel } from '@/partners/OperatingHoursPanel';
 import { getApiErrorMessage } from '@/services/api';
-import { mediaUrl } from '@/lib/utils';
+import { mediaUrl, verificationStatusLabel } from '@/lib/utils';
 import type { DocumentType, PartnerApplication, VerificationDocument, VerificationStatus } from '@/types/admin';
 import { useToastStore } from '@/stores/toast.store';
 
@@ -180,7 +180,7 @@ export function AdminVerificationPage({ actor }: { actor: Actor }) {
                       </p>
                     ) : null}
                   </div>
-                  <Badge tone={vTone(item.verificationStatus)}>{item.verificationStatus}</Badge>
+                  <Badge tone={vTone(item.verificationStatus)}>{verificationStatusLabel(item.verificationStatus)}</Badge>
                 </div>
               </button>
             ))
@@ -203,7 +203,7 @@ export function AdminVerificationPage({ actor }: { actor: Actor }) {
                 )}
               </div>
               <div className="text-right">
-                <Badge tone={vTone(selected.verificationStatus)}>{selected.verificationStatus}</Badge>
+                <Badge tone={vTone(selected.verificationStatus)}>{verificationStatusLabel(selected.verificationStatus)}</Badge>
                 {selected.activation ? (
                   <p className="mt-2 text-xs text-[#526477]">
                     {t('verify.activationLabel')}: {t(selected.activation.activationStatus === 'LIVE' ? 'verify.activationLive' : selected.activation.activationStatus === 'PAUSED' ? 'verify.activationPaused' : 'verify.activationInactive')}

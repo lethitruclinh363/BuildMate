@@ -18,7 +18,6 @@ import { useI18n } from '@/locales';
 import type { ContractorProfile, DocumentType, Storefront, VerificationDocument } from '@/types/partner';
 
 const DOC_GROUPS: { titleKey: string; types: DocumentType[] }[] = [
-  { titleKey: 'verify.representativeId', types: ['CCCD_FRONT', 'CCCD_BACK', 'ID_CARD'] },
   { titleKey: 'docType.BUSINESS_LICENSE', types: ['BUSINESS_LICENSE'] },
   { titleKey: 'docType.CERTIFICATE', types: ['CERTIFICATE'] },
   { titleKey: 'verify.storePhoto', types: ['STORE_IMAGE'] },

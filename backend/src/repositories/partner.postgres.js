@@ -519,10 +519,12 @@ function sortRows(rows, spec) {
 }
 
 function chain(loader, single) {
-  const state = { sort: null, populate: false, lean: false };
+  const state = { sort: null, populate: false, lean: false, skip: 0, limit: null };
   const exec = async () => {
     let rows = await loader();
     if (state.sort) rows = sortRows(rows, state.sort);
+    if (state.skip) rows = rows.slice(state.skip);
+    if (state.limit != null) rows = rows.slice(0, state.limit);
     if (state.populate) {
       rows = await Promise.all(rows.map(async (row) => {
         const user = userSnapshot(await userRow(row.userId || row.contractorId));
@@ -535,6 +537,8 @@ function chain(loader, single) {
   };
   const query = {
     sort(value) { state.sort = value; return query; },
+    skip(value) { state.skip = Math.max(0, Number(value) || 0); return query; },
+    limit(value) { state.limit = Number(value); return query; },
     populate() { state.populate = true; return query; },
     lean() { state.lean = true; return query; },
     select() { return query; },

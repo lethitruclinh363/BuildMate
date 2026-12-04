@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import {
@@ -12,9 +12,12 @@ import {
   Star,
   Store,
   UserRound,
+  Users,
 } from 'lucide-react';
 import { ActivationPanel } from '@/components/partner/ActivationPanel';
 import { materialStoreApi } from '@/lib/partner-api';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { CACHE_TTL } from '@/lib/cache';
 import { useI18n } from '@/locales';
 
 export function StoreLayout() {
@@ -22,7 +25,7 @@ export function StoreLayout() {
 
   const profileGroup = t('nav.store.profileGroup');
   const materialsGroup = t('nav.store.materialsGroup');
-  const reviewsGroup = t('nav.store.reviewsGroup');
+  const customersGroup = t('nav.store.customersGroup');
   const accountGroup = t('nav.store.accountGroup');
   const items = [
     { to: '/store/dashboard', label: t('nav.store.overview'), icon: LayoutDashboard, end: true },
@@ -31,8 +34,9 @@ export function StoreLayout() {
     { to: '/store/materials', label: t('nav.store.catalog'), icon: Layers, section: materialsGroup, end: true },
     { to: '/store/products', label: t('nav.store.products'), icon: Package, section: materialsGroup },
     { to: '/store/material-requests', label: t('nav.store.materialRequests'), icon: ClipboardList, section: materialsGroup },
-    { to: '/store/chat', label: t('nav.store.messages'), icon: MessageSquare, section: materialsGroup },
-    { to: '/store/reviews', label: t('nav.store.reviews'), icon: Star, section: reviewsGroup },
+    { to: '/store/customers', label: t('nav.store.customers'), icon: Users, section: customersGroup },
+    { to: '/store/chat', label: t('nav.store.messages'), icon: MessageSquare, section: customersGroup },
+    { to: '/store/reviews', label: t('nav.store.reviews'), icon: Star, section: customersGroup },
     { to: '/store/notifications', label: t('nav.store.alerts'), icon: Bell, section: accountGroup },
     { to: '/store/profile', label: t('nav.store.account'), icon: UserRound, section: accountGroup },
   ];
@@ -42,18 +46,17 @@ export function StoreLayout() {
 
 export default function StoreDashboard() {
   const { t } = useI18n();
-  const [workspace, setWorkspace] = useState(null);
 
-  function load() {
-    materialStoreApi
-      .workspace()
-      .then((res) => setWorkspace(res.data.data))
-      .catch(() => setWorkspace(null));
-  }
-
-  useEffect(() => {
-    load();
+  const fetchWorkspace = useCallback(async () => {
+    const res = await materialStoreApi.workspace();
+    return res.data.data;
   }, []);
+
+  const { data: workspace, refetch: load } = useCachedQuery(
+    'store-workspace',
+    fetchWorkspace,
+    { staleTime: CACHE_TTL.PROFILE }
+  );
 
   const store = workspace?.store;
   const approved = Boolean(workspace?.approved);

@@ -22,6 +22,7 @@ export function mediaUrl(url?: string) {
   if (!value) return '';
   if (value.startsWith('private:')) return '';
   if (/^(https?:|blob:|data:)/i.test(value)) return value;
+  if (value.startsWith('/images/')) return value;
   const filePath = value.startsWith('/') ? value : `/${value}`;
   return `${origin}${filePath}`;
 }
@@ -158,7 +159,8 @@ export const materialStoreApi = {
       ? api.patch<ApiResponse<StoreMaterialCategory>>(`/material-store/store-categories/${id}`, body)
       : api.post<ApiResponse<StoreMaterialCategory>>('/material-store/store-categories', body),
   deleteStoreCategory: (id: string) => api.delete<ApiResponse<{ deleted: boolean; id: string }>>(`/material-store/store-categories/${id}`),
-  listMaterials: () => api.get<ApiResponse<CatalogMaterial[]>>('/material-store/materials'),
+  listMaterials: (params?: { page?: number; limit?: number }) =>
+    api.get<ApiResponse<CatalogMaterial[]>>('/material-store/materials', { params }),
   saveMaterial: (body: Partial<CatalogMaterial>, id?: string) =>
     id
       ? api.patch<ApiResponse<CatalogMaterial>>(`/material-store/materials/${id}`, body)

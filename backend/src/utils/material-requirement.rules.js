@@ -5,14 +5,21 @@ const MRL_STATUS = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   PREPARING: 'PREPARING',
   DELIVERING: 'DELIVERING',
-  DELIVERED: 'DELIVERED',
+  DELIVERED: 'DELIVERED', // Awaiting Customer Confirmation
+  COMPLETED: 'COMPLETED', // Completed
   CANCELLED: 'CANCELLED',
+  REJECTED: 'REJECTED',
 });
 
 const MATERIAL_QUOTE_STATUS = Object.freeze({
   SENT: 'SENT',
   ACCEPTED: 'ACCEPTED',
   REJECTED: 'REJECTED',
+});
+
+const CONFIRM_METHOD = Object.freeze({
+  MANUAL: 'MANUAL',
+  SYSTEM_AUTO: 'SYSTEM_AUTO',
 });
 
 const ACTIVE_LIST_STATUSES = [
@@ -23,6 +30,7 @@ const ACTIVE_LIST_STATUSES = [
   MRL_STATUS.PREPARING,
   MRL_STATUS.DELIVERING,
   MRL_STATUS.DELIVERED,
+  MRL_STATUS.COMPLETED,
 ];
 
 const FULFILLMENT_NEXT = Object.freeze({
@@ -38,7 +46,18 @@ const STORE_INBOX_STATUSES = [
   MRL_STATUS.PREPARING,
   MRL_STATUS.DELIVERING,
   MRL_STATUS.DELIVERED,
+  MRL_STATUS.COMPLETED,
+  MRL_STATUS.REJECTED,
+  MRL_STATUS.CANCELLED,
 ];
+
+function canStoreComplete(status) {
+  return status === MRL_STATUS.CONFIRMED;
+}
+
+function canCustomerComplete(status) {
+  return status === MRL_STATUS.DELIVERED;
+}
 
 function canEditItems(status) {
   return status === MRL_STATUS.DRAFT;
@@ -50,6 +69,10 @@ function canSend(status, itemCount) {
 
 function canCancel(status) {
   return status === MRL_STATUS.DRAFT || status === MRL_STATUS.SENT || status === MRL_STATUS.CONFIRMED;
+}
+
+function canRejectStore(status) {
+  return status === MRL_STATUS.SENT;
 }
 
 function nextFulfillment(status) {
@@ -186,14 +209,18 @@ function quoteTotal(items = [], deliveryFee = 0) {
 module.exports = {
   MRL_STATUS,
   MATERIAL_QUOTE_STATUS,
+  CONFIRM_METHOD,
   ACTIVE_LIST_STATUSES,
   FULFILLMENT_NEXT,
   STORE_INBOX_STATUSES,
   canEditItems,
   canSend,
   canCancel,
+  canRejectStore,
   canQuote,
   canConfirmQuote,
+  canStoreComplete,
+  canCustomerComplete,
   nextFulfillment,
   canAdvanceFulfillment,
   isFulfillmentStatus,

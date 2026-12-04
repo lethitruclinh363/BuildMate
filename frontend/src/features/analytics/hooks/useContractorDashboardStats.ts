@@ -1,30 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { contractorApi } from '@/lib/partner-api';
 import { getApiErrorMessage } from '@/lib/api';
 import { te } from '@/locales';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { CACHE_TTL } from '@/lib/cache';
 import type { ContractorDashboardStats } from '../types/dashboard-stats';
 
 export function useContractorDashboardStats() {
-  const [data, setData] = useState<ContractorDashboardStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    contractorApi
-      .dashboardStats()
-      .then((res) => setData(res.data.data))
-      .catch((err) => {
-        setData(null);
-        setError(te(getApiErrorMessage(err)));
-      })
-      .finally(() => setLoading(false));
+  const fetcher = useCallback(async () => {
+    const res = await contractorApi.dashboardStats();
+    return res.data.data;
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data, loading, error, refetch } = useCachedQuery<ContractorDashboardStats>(
+    'contractor-dashboard-stats',
+    fetcher,
+    { staleTime: CACHE_TTL.DASHBOARD }
+  );
 
-  return { data, loading, error, reload: load };
+  return {
+    data: data || null,
+    loading,
+    error: error ? te(getApiErrorMessage(error)) : null,
+    reload: refetch,
+  };
 }

@@ -94,22 +94,64 @@ export function registeredServiceId(item: { serviceId?: string | null; category?
   return item.name || '';
 }
 
+export const SERVICE_CANONICAL_MAP: Record<string, string> = {
+  'đi dây điện': 'Wiring',
+  'lắp đèn': 'Lighting',
+  'ổ cắm và công tắc': 'Outlet and switch',
+  'quạt trần': 'Ceiling fan',
+  'rò rỉ ống nước': 'Pipe leak',
+  'vòi nước': 'Faucet',
+  'thông tắc': 'Drain cleaning',
+  'lắp bồn cầu': 'Toilet installation',
+  'sơn trong nhà': 'Interior painting',
+  'sơn ngoài nhà': 'Exterior painting',
+  'sơn trần': 'Ceiling paint',
+  'ốp lát sàn': 'Floor tiling',
+  'ốp lát tường': 'Wall tiling',
+  'ốp lát nhà vệ sinh': 'Bathroom tiling',
+  'tủ': 'Cabinet',
+  'thạch cao': 'Drywall',
+  'lắp cửa': 'Door installation',
+  'sửa chữa nhà': 'Home repair',
+  'dột mái': 'Roof leak',
+  'sửa cửa sổ': 'Window repair',
+  'cơi nới': 'House extension',
+  'xây tường': 'Wall construction',
+  'cải tạo': 'Renovation',
+};
+
+export function canonicalServiceKey(nameOrCode: string): string {
+  if (!nameOrCode) return '';
+  const raw = nameOrCode.includes('::') ? nameOrCode.split('::').pop()! : nameOrCode;
+  const normalized = collapseServiceName(raw).toLowerCase();
+  return SERVICE_CANONICAL_MAP[normalized] || raw;
+}
+
 export function catalogPickLabel(
-  item: { name: string; label?: string; labelKey?: string; type?: string },
+  item: { name: string; label?: string; labelKey?: string; type?: string; serviceId?: string | null; catalogKey?: string | null },
   translate: (key: string) => string
 ) {
-  if (item.label) return item.label;
-  if (item.labelKey) {
-    const hit = translate(`serviceCatalog.${item.labelKey}`);
-    if (hit && hit !== '—' && hit !== `serviceCatalog.${item.labelKey}`) return hit;
+  if (item.type === 'CUSTOM' && !item.labelKey && !item.serviceId) {
+    return item.name;
   }
-  return catalogServiceLabel(item.name, translate);
+  const keyCandidate = item.labelKey || item.catalogKey || item.serviceId || item.name || item.label || '';
+  const resolved = catalogServiceLabel(keyCandidate, translate);
+  if (resolved && resolved !== keyCandidate) return resolved;
+  if (item.label) {
+    const labelResolved = catalogServiceLabel(item.label, translate);
+    if (labelResolved && labelResolved !== item.label) return labelResolved;
+  }
+  return item.label || item.name || '';
 }
 
 export function catalogServiceLabel(name: string, translate: (key: string) => string) {
-  const hit = translate(`serviceCatalog.${name}`);
-  if (!hit || hit === '—' || hit === `serviceCatalog.${name}`) return name;
-  return hit;
+  if (!name) return '';
+  const canonical = canonicalServiceKey(name);
+  const hit = translate(`serviceCatalog.${canonical}`);
+  if (hit && hit !== '—' && hit !== `serviceCatalog.${canonical}`) return hit;
+  const directHit = translate(`serviceCatalog.${name}`);
+  if (directHit && directHit !== '—' && directHit !== `serviceCatalog.${name}`) return directHit;
+  return name;
 }
 
 export function catalogCategoryLabel(category: string, translate: (key: string) => string) {

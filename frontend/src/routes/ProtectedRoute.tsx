@@ -37,7 +37,7 @@ export default function ProtectedRoute({ roles }: ProtectedRouteProps) {
   const { currentUser, token, loading } = useAuth();
   const location = useLocation();
 
-  if (loading) return <ScreenLoader />;
+  if (loading && !currentUser) return <ScreenLoader />;
   if (!token || !currentUser) {
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
@@ -79,6 +79,6 @@ export function GuestOnly() {
     if (next && !isPartnerRole(currentUser.role) && next !== '/') return <Navigate to={next} replace />;
     return <Navigate to={home} replace />;
   }
-  if (loading) return <ScreenLoader />;
+  if (loading && !currentUser) return <ScreenLoader />;
   return <Outlet />;
 }

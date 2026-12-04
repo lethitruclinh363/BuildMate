@@ -108,7 +108,7 @@ export function ContractorMaterialRequirementPage() {
   };
 
   if (loading) return <DashboardSkeleton />;
-  if (error && !list) return <ErrorState body={error} onRetry={() => window.location.reload()} />;
+  if (error && !list) return <ErrorState body={error} onRetry={() => { if (listId) void load(listId); }} />;
   if (!list) return null;
 
   const draft = list.status === 'DRAFT';

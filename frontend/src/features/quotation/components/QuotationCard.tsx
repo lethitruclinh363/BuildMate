@@ -15,11 +15,11 @@ export function QuotationCard({
   compact?: boolean;
 }) {
   const { t } = useI18n();
-  const labor = quote.items.filter((i) => i.type === 'LABOR');
-  const pricedMaterials = quote.items.filter((i) => i.type === 'MATERIAL');
-  const suggested = (quote.materialList || []).filter((item) => item.name);
-  const showSuggested = suggested.length > 0;
-  const showPricedMaterials = !showSuggested && pricedMaterials.length > 0;
+  const labor = (quote?.items || []).filter((i) => i.type === 'LABOR');
+  const pricedMaterials = (quote?.items || []).filter((i) => i.type === 'MATERIAL');
+  const suggested = (quote?.materialList || []).filter((item) => item.name);
+  const showSuggested = suggested.length > 0 && quote?.materialListUnlocked === true;
+  const showPricedMaterials = !showSuggested && pricedMaterials.length > 0 && quote?.materialListUnlocked === true;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-navy-800/10 bg-white">

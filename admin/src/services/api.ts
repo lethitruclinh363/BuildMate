@@ -59,9 +59,15 @@ api.interceptors.response.use(
     }
     if (status === 401 && !url.includes('/admin/auth/login')) {
       clearAdminSessionStorage();
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.assign('/login');
-      }
+      import('@/auth/auth.store')
+        .then(({ useAuthStore }) => {
+          void useAuthStore.getState().logout();
+        })
+        .catch(() => {
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.assign('/login');
+          }
+        });
     }
     return Promise.reject(error);
   }

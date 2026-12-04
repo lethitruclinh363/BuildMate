@@ -29,25 +29,28 @@ const DEV_CLIENT_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5175',
-  'http://localhost:5176',
-  'http://localhost:5177',
-  'http://localhost:5178',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'http://127.0.0.1:5175',
-  'http://127.0.0.1:5176',
-  'http://127.0.0.1:5177',
-  'http://127.0.0.1:5178',
 ];
+
+function normalizeOrigin(url) {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`.toLowerCase();
+  } catch {
+    return trimmed.replace(/\/+$/, '').toLowerCase();
+  }
+}
 
 function resolveClientUrl() {
   const configured = String(process.env.CLIENT_URL || '')
     .split(',')
-    .map((item) => item.trim())
+    .map((item) => normalizeOrigin(item))
     .filter(Boolean);
   if (isProd) return configured.join(',');
-  const origins = configured.length ? configured : [...DEV_CLIENT_ORIGINS];
-  for (const origin of DEV_CLIENT_ORIGINS) {
+  const devOrigins = DEV_CLIENT_ORIGINS.map(normalizeOrigin);
+  const origins = configured.length ? [...configured] : [...devOrigins];
+  for (const origin of devOrigins) {
     if (!origins.includes(origin)) origins.push(origin);
   }
   return origins.join(',');
@@ -74,7 +77,17 @@ const env = {
   rateLimitMax,
   rateLimitAuthMax,
   rateLimitOtpMax,
-  // EMAIL_* (đồ án) hoặc SMTP_* (tên cũ) — cùng một transporter Nodemailer.
+  // EMAIL_* (chuẩn hoá) hoặc SMTP_* (dự phòng tương thích)
+  emailHost: process.env.EMAIL_HOST || process.env.SMTP_HOST || '',
+  emailPort: Number(process.env.EMAIL_PORT || process.env.SMTP_PORT) || 587,
+  emailUser: process.env.EMAIL_USER || process.env.SMTP_USER || '',
+  emailPass:
+    process.env.EMAIL_PASSWORD ||
+    process.env.EMAIL_PASS ||
+    process.env.SMTP_PASS ||
+    '',
+  emailFrom: process.env.EMAIL_FROM || process.env.SMTP_FROM || '',
+
   smtpHost: process.env.EMAIL_HOST || process.env.SMTP_HOST || '',
   smtpPort: Number(process.env.EMAIL_PORT || process.env.SMTP_PORT) || 587,
   smtpUser: process.env.EMAIL_USER || process.env.SMTP_USER || '',
@@ -85,6 +98,17 @@ const env = {
     '',
   smtpFrom: process.env.EMAIL_FROM || process.env.SMTP_FROM || '',
   vietmapApiKey: process.env.VIETMAP_API_KEY || '',
+  vnpayTmnCode: process.env.VNPAY_TMN_CODE || '',
+  vnpayHashSecret: process.env.VNPAY_HASH_SECRET || '',
+  vnpayPaymentUrl: process.env.VNPAY_PAYMENT_URL || 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+  vnpayReturnUrl: process.env.VNPAY_RETURN_URL || '',
+  vnpayIpnUrl: process.env.VNPAY_IPN_URL || '',
+  vnpayEnabled: String(process.env.VNPAY_ENABLED || 'false').toLowerCase() === 'true',
+  materialStoreAutoConfirmHours: Number(process.env.MATERIAL_STORE_AUTO_CONFIRM_HOURS) || 24,
+  materialCustomerAutoCompleteHours: Number(process.env.MATERIAL_CUSTOMER_AUTO_COMPLETE_HOURS) || 48,
+  materialAutoCompleteIntervalMs: Number(process.env.MATERIAL_AUTO_COMPLETE_INTERVAL_MS) || 60000,
+  materialAutoCompleteEnabled: String(process.env.MATERIAL_AUTO_COMPLETE_ENABLED || 'true').toLowerCase() !== 'false',
+  materialAutoCompleteActivationDate: process.env.MATERIAL_AUTO_COMPLETE_ACTIVATION_DATE || '2026-11-28T00:00:00.000Z',
 };
 
 module.exports = { env };

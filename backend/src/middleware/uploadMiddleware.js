@@ -70,6 +70,7 @@ const storeUpload = createUploader('stores');
 const chatUpload = createUploader('chat');
 const repairUpload = createUploader('repair');
 const progressUpload = createUploader('progress');
+const reviewsUpload = createUploader('reviews');
 
 function uploaderFor(scope) {
   if (scope === 'contractors') return contractorUpload;
@@ -77,6 +78,7 @@ function uploaderFor(scope) {
   if (scope === 'repair') return repairUpload;
   if (scope === 'chat') return chatUpload;
   if (scope === 'progress') return progressUpload;
+  if (scope === 'reviews') return reviewsUpload;
   return userUpload;
 }
 

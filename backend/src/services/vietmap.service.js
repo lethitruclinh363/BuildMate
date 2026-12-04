@@ -216,4 +216,63 @@ async function reverse(lat, lng, deps = {}) {
   return toPlace(row, point) || { address: '', display: '', lat: point.lat, lng: point.lng };
 }
 
-module.exports = { autocomplete, place, reverse, DISPLAY_TYPE };
+async function calculateRoute(from, to, deps = {}) {
+  const lat1 = Number(from?.lat ?? from?.latitude);
+  const lng1 = Number(from?.lng ?? from?.longitude);
+  const lat2 = Number(to?.lat ?? to?.latitude);
+  const lng2 = Number(to?.lng ?? to?.longitude);
+
+  if (
+    !Number.isFinite(lat1) || !Number.isFinite(lng1) ||
+    !Number.isFinite(lat2) || !Number.isFinite(lng2) ||
+    lat1 < -90 || lat1 > 90 || lat2 < -90 || lat2 > 90 ||
+    lng1 < -180 || lng1 > 180 || lng2 < -180 || lng2 > 180
+  ) {
+    return { success: false, reason: 'INVALID_COORDINATES' };
+  }
+
+  const apiKey = String((deps.apiKey != null ? deps.apiKey : process.env.VIETMAP_API_KEY) || '').trim();
+  if (!apiKey) {
+    return { success: false, reason: 'VIETMAP_NOT_CONFIGURED' };
+  }
+
+  const url = new URL('/api/route/v3', VIETMAP_ORIGIN);
+  url.searchParams.set('apikey', apiKey);
+  url.searchParams.append('point', `${lat1},${lng1}`);
+  url.searchParams.append('point', `${lat2},${lng2}`);
+  url.searchParams.set('vehicle', 'car');
+
+  const request = deps.fetch || fetch;
+  const timeoutMs = deps.timeoutMs || TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await request(url, {
+      signal: deps.signal || controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res || !res.ok) {
+      return { success: false, reason: `HTTP_${res ? res.status : 502}` };
+    }
+    const data = await res.json();
+    const distanceMeters = data?.paths?.[0]?.distance;
+    if (distanceMeters != null && Number.isFinite(distanceMeters)) {
+      const distanceKm = Math.round((distanceMeters / 1000) * 100) / 100;
+      return {
+        success: true,
+        distanceKm,
+        distanceMeters,
+        method: 'ROAD',
+        label: 'Khoảng cách đường đi',
+      };
+    }
+    return { success: false, reason: 'NO_PATH' };
+  } catch (err) {
+    return { success: false, reason: err && err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = { autocomplete, place, reverse, calculateRoute, DISPLAY_TYPE };

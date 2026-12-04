@@ -106,6 +106,20 @@ function orderStatusAfterDeposit(currentStatus) {
   return currentStatus;
 }
 
+const PAYMENT_STATUS = Object.freeze({
+  UNPAID: 'UNPAID',
+  PENDING: 'PENDING',
+  PAID: 'PAID',
+  FAILED: 'FAILED',
+  REFUNDED: 'REFUNDED',
+});
+
+const PAYMENT_TYPE = Object.freeze({
+  FULL_PAYMENT: 'FULL_PAYMENT',
+  DEPOSIT: 'DEPOSIT',
+  FINAL_PAYMENT: 'FINAL_PAYMENT',
+});
+
 module.exports = {
   ORDER_STATUS,
   REPAIR_JOB_STATUS,
@@ -113,6 +127,8 @@ module.exports = {
   STATUS_RANK,
   OPEN_ORDER_STATUSES,
   CANCELLABLE_ORDER_STATUSES,
+  PAYMENT_STATUS,
+  PAYMENT_TYPE,
   generateOrderCode,
   isValidProgressTransition,
   orderStatusAfterProgress,

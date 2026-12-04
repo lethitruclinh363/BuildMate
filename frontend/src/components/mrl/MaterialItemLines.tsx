@@ -23,19 +23,24 @@ export function MaterialItemLines({
         return (
           <li key={row.id || `${row.name}-${index}`} className={compact ? '' : 'py-3 first:pt-0 last:pb-0'}>
             <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 font-semibold text-navy-800">
-                {numbered ? <span className="mr-1.5 font-medium text-ink-400">{mrlIndex(index)}.</span> : null}
-                {row.name}
-              </p>
-              <p className="shrink-0 text-sm font-medium text-navy-800">{formatQtyWithUnit(row.quantity, row.unit)}</p>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-navy-800 text-sm">
+                  {numbered ? <span className="mr-1.5 font-medium text-ink-400">{mrlIndex(index)}.</span> : null}
+                  {row.name}
+                </p>
+                <p className="mt-0.5 text-xs text-ink-500">
+                  <span className="font-medium text-ink-700">{t('mrl.spec')}:</span>{' '}
+                  <span className="text-ink-600">{spec || t('mrl.specMissing')}</span>
+                  <span className="mx-1.5 text-ink-300">·</span>
+                  <span className="font-medium text-ink-700">{t('mrl.requestedQuantityShort')}:</span>{' '}
+                  <span className="font-bold text-navy-800">{formatQtyWithUnit(row.quantity, row.unit)}</span>
+                </p>
+                {notes ? <p className="mt-0.5 text-xs text-ink-400 italic">{notes}</p> : null}
+              </div>
+              {row.amountLabel ? (
+                <p className="shrink-0 text-xs font-bold text-copper-600">{row.amountLabel}</p>
+              ) : null}
             </div>
-            <p className="mt-0.5 text-sm text-ink-500">
-              {t('mrl.spec')}: {spec || t('mrl.specMissing')}
-            </p>
-            {notes ? <p className="mt-0.5 text-sm text-ink-400">{notes}</p> : null}
-            {row.amountLabel ? (
-              <p className="mt-0.5 text-right text-xs font-semibold text-navy-800">{row.amountLabel}</p>
-            ) : null}
           </li>
         );
       })}

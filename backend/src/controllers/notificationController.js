@@ -8,7 +8,7 @@ const list = asyncHandler(async (req, res) => {
     page: req.query.page,
     limit: req.query.limit,
   });
-  return success(res, data, 'Notifications retrieved');
+  return success(res, data, 'Notifications retrieved', 200, data.pagination);
 });
 
 const readOne = asyncHandler(async (req, res) => {

@@ -89,6 +89,13 @@ router.post(
 );
 
 router.post(
+  '/:id/send-to-customer',
+  authenticate,
+  authorize(ROLES.CONTRACTOR),
+  controller.sendToCustomer
+);
+
+router.post(
   '/:id/cancel',
   authenticate,
   authorize(ROLES.CONTRACTOR, ROLES.CUSTOMER, ROLES.MATERIAL_STORE_OWNER),
@@ -127,8 +134,22 @@ router.post(
 router.post(
   '/:id/reject',
   authenticate,
-  authorize(ROLES.CUSTOMER),
+  authorize(ROLES.CUSTOMER, ROLES.MATERIAL_STORE_OWNER),
   controller.reject
+);
+
+router.post(
+  '/:id/store-complete',
+  authenticate,
+  authorize(ROLES.MATERIAL_STORE_OWNER),
+  controller.storeComplete
+);
+
+router.post(
+  '/:id/customer-complete',
+  authenticate,
+  authorize(ROLES.CUSTOMER),
+  controller.customerComplete
 );
 
 router.patch(

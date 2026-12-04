@@ -1,5 +1,6 @@
 // ContractorsPage và MaterialStoresPage là các trang danh sách đối tác (chủ đội thợ và cửa hàng vật liệu) trong hệ thống quản trị. 
 // Chúng sử dụng cùng một component PartnerDirectoryPage để hiển thị dữ liệu dựa trên vai trò của đối tác.
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Building2, Store } from 'lucide-react';
@@ -11,6 +12,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { PageHeader } from '@/components/PageHeader';
 import { Spinner } from '@/components/Spinner';
+import { AdminPagination } from '@/components/AdminPagination';
+import { verificationStatusLabel } from '@/lib/utils';
 import type { PartnerApplication } from '@/types/admin';
 
 // Màu trạng thái của đối tác
@@ -37,14 +40,18 @@ function PartnerDirectoryPage({
       ? '/partners/contractors'
       : '/partners/stores';
 
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+
   // Lấy danh sách hồ sơ
   const { data, loading, error, reload } = useAsync(
-    () => adminApi.listVerifications(),
-    []
+    () => adminApi.listVerifications('', { page, limit }),
+    [page, limit],
+    `admin-verifications-${page}-${limit}`
   );
 
   // Hiển thị khi đang tải dữ liệu
-  if (loading) {
+  if (loading && !data) {
     return <Spinner />;
   }
 
@@ -112,7 +119,7 @@ function PartnerDirectoryPage({
             key={row.id}
             tone={tone[row.verificationStatus] || 'navy'}
           >
-            {row.verificationStatus}
+            {verificationStatusLabel(row.verificationStatus)}
           </Badge>,
 
           // Xem hồ sơ chi tiết
@@ -129,6 +136,20 @@ function PartnerDirectoryPage({
           </Link>,
         ])}
       />
+
+      {data && (data as any).pagination && ((data as any).pagination.totalPages > 1 || ((data as any).pagination.total || 0) > 20) ? (
+        <AdminPagination
+          page={page}
+          totalPages={(data as any).pagination.totalPages}
+          total={(data as any).pagination.total}
+          limit={limit}
+          onPageChange={setPage}
+          onLimitChange={(newLimit) => {
+            setLimit(newLimit);
+            setPage(1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

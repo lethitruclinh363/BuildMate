@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Pagination } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
 import { TextArea } from '@/components/ui/TextArea';
 import { categoryDisplayLabel } from '@/data/material-categories';
@@ -25,7 +26,7 @@ import { materialStoreApi, productImageUrl, vnd } from '@/lib/partner-api';
 import { useI18n } from '@/locales';
 import { useToastStore } from '@/store/toast.store';
 import type { CatalogMaterial, StoreMaterialCategory, Storefront } from '@/types/partner';
-import type { ApiResponse } from '@/types/user';
+import type { ApiResponse, PaginationMeta } from '@/types/user';
 import { DeviceImageField, imageProblem } from '@/pages/store/DeviceImageField';
 
 const UNITS = ['Bao', 'Kg', 'Tấn', 'Mét', 'm²', 'm³', 'Thùng', 'Cái', 'Cuộn', 'Bộ'];
@@ -72,6 +73,9 @@ export function StoreMaterialsPage() {
   const [store, setStore] = useState<Storefront | null>(null);
   const [items, setItems] = useState<CatalogMaterial[]>([]);
   const [categories, setCategories] = useState<StoreMaterialCategory[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [query, setQuery] = useState('');
@@ -119,13 +123,15 @@ export function StoreMaterialsPage() {
     if (!data.approved || !data.store) {
       setItems([]);
       setCategories([]);
+      setPagination(null);
       return;
     }
     const [res, categoryRes] = await Promise.all([
-      materialStoreApi.listMaterials(),
+      materialStoreApi.listMaterials({ page, limit }),
       materialStoreApi.listStoreCategories(),
     ]);
     setItems(res.data.data || []);
+    setPagination(res.data.pagination || null);
     setCategories(categoryRes.data.data || []);
   };
 
@@ -141,7 +147,7 @@ export function StoreMaterialsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [page, limit]);
 
   useEffect(() => {
     if (!editId || openedEdit.current === editId) return;
@@ -358,6 +364,7 @@ export function StoreMaterialsPage() {
     if (id) next.set('category', id);
     else next.delete('category');
     setParams(next, { replace: true });
+    setPage(1);
   };
 
   const unitChoices = watchedUnit && !UNITS.includes(watchedUnit) ? [watchedUnit, ...UNITS] : UNITS;
@@ -400,7 +407,7 @@ export function StoreMaterialsPage() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setStatus(key)}
+                onClick={() => { setStatus(key); setPage(1); }}
                 className={`rounded-2xl border px-3 py-3 text-left ${status === key ? 'border-navy-800 bg-navy-800 text-white' : 'border-navy-800/10 bg-white text-navy-800'}`}
               >
                 <span className="block text-xs">{label}</span>
@@ -420,7 +427,7 @@ export function StoreMaterialsPage() {
               label={t('materialPage.searchPlaceholder')}
               value={query}
               placeholder={t('materialPage.searchPlaceholder')}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
             />
             <Select id="product-category" label={t('materialPage.category')} value={categoryId} onChange={(event) => setCategoryFilter(event.target.value)}>
               <option value="">{t('materialPage.allCategories')}</option>
@@ -430,14 +437,14 @@ export function StoreMaterialsPage() {
                 </option>
               ))}
             </Select>
-            <Select id="product-status" label={t('materialPage.categoryStatus')} value={status} onChange={(event) => setStatus(event.target.value as 'all' | SaleState)}>
+            <Select id="product-status" label={t('materialPage.categoryStatus')} value={status} onChange={(event) => { setStatus(event.target.value as 'all' | SaleState); setPage(1); }}>
               <option value="all">{t('materialPage.allStatuses')}</option>
               <option value="selling">{t('materialPage.saleSelling')}</option>
               <option value="out">{t('materialPage.saleOut')}</option>
               <option value="paused">{t('materialPage.salePaused')}</option>
               <option value="discontinued">{t('materialPage.saleDiscontinued')}</option>
             </Select>
-            <Select id="product-sort" label={t('materialPage.sortLabel')} value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+            <Select id="product-sort" label={t('materialPage.sortLabel')} value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setPage(1); }}>
               <option value="newest">{t('materialPage.sortNewest')}</option>
               <option value="oldest">{t('materialPage.sortOldest')}</option>
               <option value="priceAsc">{t('materialPage.sortPriceAsc')}</option>
@@ -557,6 +564,19 @@ export function StoreMaterialsPage() {
               })}
             </div>
           )}
+          {pagination && (pagination.totalPages > 1 || (pagination.total || 0) > 20) ? (
+            <Pagination
+              page={page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit);
+                setPage(1);
+              }}
+            />
+          ) : null}
         </>
       )}
 

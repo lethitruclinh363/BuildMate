@@ -79,6 +79,48 @@ backend/query_users.cjs
 *.bak
 *.temp
 
-# Ignore project documentation - keep local only
-/docs/
+# Local scratch tests at the repo root. Tracked suites stay under backend/src/tests.
 /tests/
+
+# ==========================================
+# Local scratch, backups and test reports
+# ==========================================
+
+/scratch/
+/test-results/
+/_BACKUP_INTEGRATION_SOURCE/
+/backend/backups/
+
+# Internal audit reports
+/FINAL_AUDIT_MATERIAL_LIST_CUSTOMER_FLOW.md
+/Module-04-Store-Management-Test-Execution.csv
+
+# Generated test reports
+playwright-report/
+allure-results/
+allure-report/
+test-results/
+
+# Local database inspection and audit scripts
+/backend/scripts/audit-*.js
+/backend/scripts/inspect-*.js
+/backend/scripts/check-details-820.js
+/backend/scripts/check-extended-820.js
+/backend/scripts/backup-database.js
+/backend/scripts/classify-orders.js
+/backend/scripts/classify-users.js
+/backend/scripts/deep-scan-target.js
+/backend/scripts/find-target-store-owner.js
+/backend/scripts/generate-full-table-stats.js
+/backend/scripts/test-mine-api.js
+/backend/scripts/test-smtp-live.js
+
+# Additional environment protection
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Additional temporary files
+.vite/
+~$*

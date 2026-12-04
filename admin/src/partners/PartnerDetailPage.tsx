@@ -10,7 +10,7 @@ import { GlassCard } from '@/components/GlassCard';
 import { PageHeader } from '@/components/PageHeader';
 import { Spinner } from '@/components/Spinner';
 import { useAsync } from '@/hooks/useAsync';
-import { formatDate, vnd } from '@/lib/utils';
+import { accountStatusLabel, ekycStatusLabel, formatDate, verificationStatusLabel, vnd } from '@/lib/utils';
 import { adminApi } from '@/services/admin.api';
 import type { ReviewListPayload } from '@/types/admin';
 import { PartnerMediaImage } from '@/partners/PartnerMediaImage';
@@ -143,8 +143,8 @@ function PartnerDetailPage({ actor }: { actor: Actor }) {
               <h2 className="font-display text-xl font-bold text-[#16283C]">
                 {profile.businessName || store?.name || profile.user?.name || '—'}
               </h2>
-              <Badge tone={statusTone(profile.user?.status)}>{profile.user?.status || '—'}</Badge>
-              <Badge tone={statusTone(profile.verificationStatus)}>{profile.verificationStatus}</Badge>
+              <Badge tone={statusTone(profile.user?.status)}>{accountStatusLabel(profile.user?.status)}</Badge>
+              <Badge tone={statusTone(profile.verificationStatus)}>{verificationStatusLabel(profile.verificationStatus)}</Badge>
             </div>
             <p className="mt-1 text-sm text-[#526477]">
               {profile.user?.name || '—'} · {profile.user?.email || '—'} · {phone || '—'}
@@ -155,7 +155,7 @@ function PartnerDetailPage({ actor }: { actor: Actor }) {
               <LockedContactValue label={t('partnerProfile.phone')} value={phone} />
               <Field
                 label={t('partnerProfile.accountStatus')}
-                value={<Badge tone={statusTone(profile.user?.status)}>{profile.user?.status || '—'}</Badge>}
+                value={<Badge tone={statusTone(profile.user?.status)}>{accountStatusLabel(profile.user?.status)}</Badge>}
               />
             </div>
           </div>
@@ -328,12 +328,12 @@ function PartnerDetailPage({ actor }: { actor: Actor }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field
             label={t('partnerProfile.profileStatus')}
-            value={<Badge tone={statusTone(profile.verificationStatus)}>{profile.verificationStatus}</Badge>}
+            value={<Badge tone={statusTone(profile.verificationStatus)}>{verificationStatusLabel(profile.verificationStatus)}</Badge>}
           />
           {isCrew ? (
             <Field
               label={t('partnerProfile.ekycStatus')}
-              value={profile.ekyc?.status || t('partnerProfile.ekycEmpty')}
+              value={profile.ekyc?.status ? ekycStatusLabel(profile.ekyc.status) : t('partnerProfile.ekycEmpty')}
             />
           ) : (
             <Field

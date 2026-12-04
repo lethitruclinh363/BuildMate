@@ -7,6 +7,10 @@ const { createApp } = require('./app');
 const { initSocket } = require('./sockets');
 
 const { isSmtpConfigured } = require('./providers/emailProvider');
+const {
+  startMaterialAutoCompleteScheduler,
+  stopMaterialAutoCompleteScheduler,
+} = require('./services/material-auto-complete.scheduler');
 
 async function bootstrap() {
   await connectDatabase();
@@ -16,6 +20,7 @@ async function bootstrap() {
   const app = createApp();
   const server = http.createServer(app);
   initSocket(server);
+  startMaterialAutoCompleteScheduler();
 
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
@@ -39,6 +44,13 @@ async function bootstrap() {
         : '[server] Email SMTP: not configured — OTP is printed in this console'
     );
   });
+
+  const cleanup = () => {
+    stopMaterialAutoCompleteScheduler();
+    server.close();
+  };
+  process.on('SIGTERM', cleanup);
+  process.on('SIGINT', cleanup);
 }
 
 bootstrap().catch((err) => {

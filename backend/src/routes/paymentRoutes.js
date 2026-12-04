@@ -10,6 +10,12 @@ const router = express.Router();
 
 router.get('/order/:orderId', authenticate, paymentController.listForOrder);
 router.get('/quotation/:quotationId', authenticate, paymentController.listForQuotation);
+
+// VNPAY Sandbox IPN (server-to-server) and Return URL (user redirect)
+router.get('/vnpay/return', paymentController.vnpayReturn);
+router.get('/vnpay/ipn', paymentController.vnpayIpn);
+router.post('/vnpay/ipn', paymentController.vnpayIpn);
+
 router.post(
   '/:id/checkout',
   authenticate,

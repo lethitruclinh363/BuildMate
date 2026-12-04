@@ -341,7 +341,7 @@ export function PartnerOnboardingLocationStep({
                   locationConfirmed: false,
                 })
               }
-              placeholder="Ví dụ: TP. Hồ Chí Minh, Hà Nội, Đà Nẵng..."
+              placeholder={t('auth.onboardCityPlaceholder')}
             />
             {touched.city && !cityOk ? (
               <span className="mt-1 block text-xs text-red-600">{t('auth.onboardCityRequired')}</span>

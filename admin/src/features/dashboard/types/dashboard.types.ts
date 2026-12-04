@@ -84,6 +84,8 @@ export interface AdminNotification {
   isRead: boolean;
   createdAt: string;
   link?: string;
+  meta?: Record<string, any>;
+  semanticType?: string;
 }
 
 export interface DashboardOverview {

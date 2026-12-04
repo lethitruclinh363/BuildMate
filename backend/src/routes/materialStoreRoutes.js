@@ -28,6 +28,7 @@ const materialController = require('../controllers/materialController');
 const contractorController = require('../controllers/contractorController');
 const reviewController = require('../controllers/reviewController');
 const locationChangeController = require('../controllers/locationChange.controller');
+const partnerCustomerController = require('../controllers/partnerCustomer.controller');
 
 const router = express.Router();
 
@@ -124,5 +125,8 @@ router.patch(
   materialController.update
 );
 router.delete('/materials/:id', ...owner, requireApprovedOwner, loadStore, requireMaterialStore, materialController.remove);
+
+router.get('/customers', ...owner, partnerCustomerController.listStoreCustomers);
+router.get('/customers/:customerId', ...owner, partnerCustomerController.getStoreCustomerDetail);
 
 module.exports = router;

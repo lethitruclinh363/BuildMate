@@ -98,7 +98,7 @@ export function ContractorRequestDetailPage() {
         ) : null}
         {item.roomId ? (
           <Button asChild size="sm" variant="outline">
-            <Link to={`/contractor/chat/${item.roomId}`} state={back}>{t('request.openChat')}</Link>
+            <Link to={`/contractor/chat/${item.roomId}?repairRequestId=${item.id}`} state={back}>{t('request.openChat')}</Link>
           </Button>
         ) : null}
         {canCreateQuotation(item.status) ? (

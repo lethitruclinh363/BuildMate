@@ -1,13 +1,13 @@
 const { asyncHandler } = require('../utils/asyncHandler');
-const { success, created } = require('../utils/response');
+const { success, created, paginated } = require('../utils/response');
 const materialService = require('../services/materialService');
 const materialCategoryService = require('../services/material-category.service');
 const storeCategoryService = require('../services/store-category.service');
 const publicProfileService = require('../services/publicProfileService');
 
 const list = asyncHandler(async (req, res) => {
-  const data = await materialService.listMaterials(req.store._id);
-  return success(res, data, 'Materials retrieved');
+  const { items, pagination } = await materialService.listMaterials(req.store._id, req.query);
+  return paginated(res, items, pagination, 'Materials retrieved');
 });
 
 const create = asyncHandler(async (req, res) => {

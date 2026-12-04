@@ -19,6 +19,7 @@ const paymentController = require('../controllers/paymentController');
 const complaintController = require('../controllers/complaintController');
 const orderController = require('../controllers/orderController');
 const locationChangeController = require('../controllers/locationChange.controller');
+const adminReviewController = require('../controllers/adminReviewController');
 
 const router = express.Router();
 const adminOnly = [authenticate, allowRole('ADMIN')];
@@ -32,6 +33,7 @@ router.post('/users/:id/unlock', ...adminOnly, validate(adminUnlockUserSchema), 
 
 router.get('/customers/:id', ...adminOnly, adminController.getCustomer);
 router.get('/orders', ...adminOnly, adminController.listRepairOrders);
+router.get('/material-orders/:id', ...adminOnly, adminController.getMaterialOrder);
 router.get('/audit-logs', ...adminOnly, adminController.auditLogs);
 router.get('/verifications', ...adminOnly, adminController.list);
 router.get('/verifications/:id', ...adminOnly, adminController.getOne);
@@ -77,5 +79,10 @@ router.post('/orders/:id/escrow/settle', ...adminOnly, orderController.settleEsc
 router.post('/orders/:id/escrow/refund', ...adminOnly, validate(refundSchema), orderController.adminRefundEscrow);
 router.get('/complaints', ...adminOnly, complaintController.adminList);
 router.patch('/complaints/:id', ...adminOnly, validate(complaintPatchSchema), complaintController.adminPatch);
+
+router.get('/reviews/summary', ...adminOnly, adminReviewController.getSummary);
+router.get('/reviews/partners', ...adminOnly, adminReviewController.getPartners);
+router.get('/reviews', ...adminOnly, adminReviewController.listReviews);
+router.get('/reviews/:id', ...adminOnly, adminReviewController.getReviewDetail);
 
 module.exports = router;
